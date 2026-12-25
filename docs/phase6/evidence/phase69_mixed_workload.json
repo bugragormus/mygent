@@ -1,0 +1,28 @@
+{
+  "phase": "6.9",
+  "offline_env": true,
+  "flux2_img_reused": true,
+  "photoagent_s": 4.46,
+  "photoagent": {
+    "asset_id": "mix-1",
+    "raw_response": "<answer>3</answer>",
+    "parsed_rating": 3,
+    "normalized_linear_transform": 0.5,
+    "normalized_label": "mathematical transform (rating - 1) / 4, not a calibrated probability",
+    "parsing_status": "ok_answer_tag",
+    "model_id": "photoagent-ugc-reward-7b-gguf",
+    "model_revision": "d62a7a64fd3b50e3f21c05d04d3bb9f68db44180",
+    "quantization": "Q4_K_M + mmproj-q8_0",
+    "prompt_template_version": "v1.0-aesthetic-1to5",
+    "duration_ms": 4456,
+    "timestamp": "2026-12-25T13:22:05.169594+00:00"
+  },
+  "kokoro_s": 2.4,
+  "ffmpeg_render_s": 0.67,
+  "mp4_resolution": "720x1280",
+  "disk_before_gib": 49.94,
+  "disk_after_gib": 49.92,
+  "swap_before_mb": 3860.69,
+  "swap_after_mb": 3860.69,
+  "swap_delta_mb": 0.0
+}
