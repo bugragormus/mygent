@@ -35,8 +35,10 @@ from studio.domain.models import (
     Character,
     CommercialStatus,
     GenerationRequest,
+    Project,
     WorkflowRun,
 )
+from studio.workflows.schema import WorkflowDefinition
 from studio.scheduler.runner import AdmissionError, EventHub, Scheduler, free_disk_gb
 from studio.storage.assets import PathSecurityError, safe_resolve
 from studio.storage.downloads import DownloadAdmissionError, ModelDownloadManager
@@ -111,6 +113,21 @@ class MemoryUpsertRequest(BaseModel):
     key: str
     value: str
     project_id: str | None = None
+
+
+class CreateProjectRequest(BaseModel):
+    name: str
+    description: str = ""
+
+
+class UpdateProjectRequest(BaseModel):
+    name: str | None = None
+    description: str | None = None
+
+
+class AssignRequest(BaseModel):
+    kind: Literal["characters", "agents"]
+    target_id: str
 
 
 def _memory_free_pct() -> int | None:
@@ -738,6 +755,57 @@ def create_app(
             target=_worker, name=f"workflow-{run.id[:8]}", daemon=True
         ).start()
         return {"workflow_run": run.model_dump(mode="json"), "started": True}
+
+    # ---- M3.5 Projects & versioned workflow definitions ----
+    @app.get("/projects", dependencies=[Depends(require_auth)])
+    def list_projects() -> list[dict[str, Any]]:
+        return [p.model_dump(mode="json") for p in repo.projects.list_projects()]
+
+    @app.post("/projects", dependencies=[Depends(require_auth)], status_code=201)
+    def create_project(body: CreateProjectRequest) -> dict[str, Any]:
+        p = repo.projects.create_project(Project(name=body.name, description=body.description))
+        return p.model_dump(mode="json")
+
+    @app.put("/projects/{project_id}", dependencies=[Depends(require_auth)])
+    def update_project(project_id: str, body: UpdateProjectRequest) -> dict[str, Any]:
+        updated = repo.projects.update_project(project_id, name=body.name, description=body.description)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Project not found")
+        return updated.model_dump(mode="json")
+
+    @app.delete("/projects/{project_id}", dependencies=[Depends(require_auth)])
+    def delete_project(project_id: str) -> dict[str, Any]:
+        if not repo.projects.delete_project(project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        return {"deleted": True, "id": project_id}
+
+    @app.get("/projects/{project_id}/assets", dependencies=[Depends(require_auth)])
+    def list_project_assets(project_id: str) -> list[dict[str, Any]]:
+        if not repo.projects.get_project(project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        return [a.model_dump(mode="json") for a in repo.list_assets(limit=500) if a.project_id == project_id]
+
+    @app.post("/projects/{project_id}/assignments", dependencies=[Depends(require_auth)], status_code=201)
+    def assign_to_project(project_id: str, body: AssignRequest) -> dict[str, Any]:
+        if not repo.projects.get_project(project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        repo.projects.assign(project_id, body.kind, body.target_id)
+        return repo.projects.list_assignments(project_id)
+
+    @app.get("/workflow-definitions", dependencies=[Depends(require_auth)])
+    def list_workflow_definitions() -> list[dict[str, Any]]:
+        return [w.model_dump(mode="json") for w in repo.projects.list_workflow_definitions()]
+
+    @app.post("/workflow-definitions", dependencies=[Depends(require_auth)], status_code=201)
+    def create_workflow_definition(body: WorkflowDefinition) -> dict[str, Any]:
+        created = repo.projects.create_workflow_definition(body)
+        return created.model_dump(mode="json")
+
+    @app.delete("/workflow-definitions/{wf_id}", dependencies=[Depends(require_auth)])
+    def delete_workflow_definition(wf_id: str) -> dict[str, Any]:
+        if not repo.projects.delete_workflow_definition(wf_id):
+            raise HTTPException(status_code=404, detail="Workflow definition not found")
+        return {"deleted": True, "id": wf_id}
 
     @app.get("/events", dependencies=[Depends(require_auth)])
     async def event_stream(request: Request) -> StreamingResponse:

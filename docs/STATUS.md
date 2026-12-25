@@ -100,8 +100,13 @@ Aktif milestone: **Phase 3 / M3.3 — Intelligent Quality & Revision Engine** (M
 - [x] **PASS** — Gerçek referans PNG yolları `WorkflowEngine` → `MlxVlmReviewer.evaluate(reference_image_paths=...)` ile görsel tutarlılık değerlendirmesine iletiliyor.
 - [x] **PASS** — `uv run pytest -v`: **`32 passed, 1 skipped, 0 failed in 3.58s`**.
 
-### Phase 3 / M3.5–M3.7
-- M3.5 — Project Management & Workflow Foundation: **NOT RUN**
+### Phase 3 / M3.5 — Project Management & Workflow Foundation
+- [x] **PASS** — SQLite migration v5 (`workflow_definitions`, `project_assignments`).
+- [x] **PASS** — Sürümlü ve doğrulanmış `WorkflowDefinition` / `WorkflowStepSpec` graf şeması (`campaign-standard-v1` seed edildi).
+- [x] **PASS** — API: `GET/POST/PUT/DELETE /projects`, `GET /projects/{id}/assets`, `POST /projects/{id}/assignments`, `GET/POST/DELETE /workflow-definitions`.
+- [x] **PASS** — `uv run pytest -v`: **`34 passed, 1 skipped, 0 failed in 3.70s`**.
+
+### Phase 3 / M3.6–M3.7
 - M3.6 — Native App Infrastructure: **NOT RUN**
 - M3.7 — Sustained 30-min Validation: **NOT RUN**
 

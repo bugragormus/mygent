@@ -25,6 +25,7 @@ from studio.domain.models import (
 )
 from studio.storage.agents_store import AgentStore
 from studio.storage.db import connect, migrate
+from studio.storage.projects_store import ProjectStore
 
 
 def _iso(dt: datetime | None) -> str | None:
@@ -129,6 +130,7 @@ class Repository:
         self.schema_version = migrate(self.conn)
         self.seed_default_models()
         self.agents = AgentStore(self.conn, self._lock)
+        self.projects = ProjectStore(self.conn, self._lock)
 
     def close(self) -> None:
         with self._lock:
