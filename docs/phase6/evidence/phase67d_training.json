@@ -1,0 +1,21 @@
+{
+  "phase": "6.7D",
+  "model_id": "flux2-klein-4b-q4",
+  "model_revision": "794cd159538149ad9830848508c31f0ea7088e58",
+  "planned_steps": 96,
+  "max_authorized_steps": 100,
+  "returncode": -15,
+  "aborted_reason": "SWAP_DELTA_EXCEEDED (+4432.38 MB > +4096.0 MB)",
+  "duration_s": 95.31,
+  "disk_before_gib": 58.58,
+  "disk_after_gib": 55.53,
+  "min_disk_gib": 55.53,
+  "swap_before_mb": 7534.5,
+  "swap_after_mb": 11958.88,
+  "peak_swap_mb": 11966.88,
+  "max_swap_delta_mb": 4432.38,
+  "swap_guardrail_mb": 4096.0,
+  "run_dir": null,
+  "checkpoints": [],
+  "monitor_samples_count": 20
+}

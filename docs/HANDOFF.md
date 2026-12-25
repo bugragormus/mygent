@@ -1,20 +1,12 @@
 # Handoff — MyGent (Local AI Creator Studio)
 
 **Updated:** 2026-12-25  
-**Phase Status:** **Phase 6.7C.2 COMPLETE (Option A — Zero Downloads)** — awaiting explicit owner approval before Phase 6.7D.  
+**Phase Status:** **Phase 6.7D complete with safe guardrail stop on 96-step training (step `11/96`, `+4432.38 MB > +4096 MB` swap limit, `ZERO_ORPHANS`)** — awaiting owner review of `outputs/phase67d/owner-review/index.html` and decision on follow-up training budget.  
 **Branch / Remote:** `main` → `https://github.com/bugragormus/mygent.git`
 
-## Phase 6.7C.2 Highlights
-- **Selected path:** **Option A** (`flux2-klein-4b-q4` via `model_path`, **0 bytes downloaded**). Option B (`ostris/zimage_turbo_training_adapter`) and Option C were **NOT** downloaded.
-- **Real training:** `rc=0`, **`115.32s`** (`16/16` steps in `88s` @ `5.53s/it`, all finite losses `0.6036–1.1311`, batch `0.9001 → 0.8959`). Disk `60.69 → 54.66 GiB`; swap **`5471.19 → 11287.81 MB` (`+5816.62 MB`)**.
-- **Trained LoRA:** `0000016_adapter.safetensors` (`985,567 B`, `20 tensors`, `10 lora_A/lora_B pairs`, `rank 4`, `F32`, SHA-256 `9736c847118320c76cd0896b4a41ea873ec2ba39b069ce4160e93667d0262a2b`) validated by hardened `safetensors_validator.py` (`architecture_validated`) + SQLite restart persistence verified.
-- **Real 4-way inference (decoded RGB pixels):**
-  - `lora_0.6` vs `baseline_1`: MAE `0.9777` (`70.41%` changed)
-  - `lora_1.0` vs `baseline_1`: MAE `1.7668` (`78.82%` changed)
-  - `disabled_again` vs `baseline_1`: **MAE `0.0000` (`0.00%` changed — exact pixel identity)**
-
-## Tests & Build
-- Backend pytest: `69 passed, 1 skipped, 1 warning`
-- Swift tests: `5 passed, 0 failed`
-- Release bundle: `dist/Local AI Creator Studio.app` (`RELEASE_OK`)
-- Key reports: `docs/phase6/PHASE67C2_ACCEPTANCE_REPORT.md`, `docs/phase6/LORA_TRAINING_SMOKE_TEST.md`, `docs/phase6/LORA_INFERENCE_VERIFICATION.md`
+## Phase 6.7D Summary
+- **Swap/disk mystery solved:** Phase 6.7C.2 `outputs/` folder was only **`6.3 MB`**; the `~6 GiB` disk drop was macOS encrypted swapfiles (`/System/Volumes/VM/swapfile6,8,9`).
+- **Mila synthetic dataset ready:** 12 new diverse anchor-conditioned images (`ref_01.png` anchor, well under 30 budget) + 4 reused → **`12 train / 2 validation / 2 held_out_eval`**, 12 real `Qwen2.5-VL` captions (`3.6–5.1s` each), immutable SQLite snapshot **`v17`**.
+- **96-step training run:** Cleanly stopped by `+4096 MB` swap guardrail at **step `11/96`** (`rc=-15`, `95.31s`, `min_disk=55.53 GiB`, `ZERO_ORPHANS`). Did not auto-retry.
+- **Combined `LoRA16 + Ref` verified:** `14.69s` on `flux2-klein-4b-q4` (`camp_lora16_plus_ref`). Local owner review pack: `outputs/phase67d/owner-review/index.html` (`OWNER_REVIEW_REQUIRED`).
+- **Baseline tests & release build:** Backend `69 passed, 1 skipped, 1 warning` · Swift `5 passed, 0 failed` · `dist/Local AI Creator Studio.app` (`RELEASE_OK`).

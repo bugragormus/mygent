@@ -1,0 +1,72 @@
+{
+  "phase": "6.7D",
+  "adapter_used": "outputs/phase67c/f_out_20261225_130303/0000016_adapter.safetensors (16-step Phase 6.7C.2; 96-step aborted safely by +4 GiB swap guardrail at step 11)",
+  "combined_lora_plus_ref_supported": true,
+  "prompt": "mygent_mila, holding a matte ceramic coffee mug in a sunlit modern kitchen, editorial lifestyle portrait, photorealistic",
+  "seed": 8601,
+  "cases": {
+    "prompt_only": {
+      "name": "camp_prompt_only",
+      "file": "camp_prompt_only.png",
+      "latency_s": 10.2,
+      "sha256": "efd0d4ca93b6aa364a34d63b14b7ea5a7a8967f710e9039efe451efefa94e87b",
+      "byte_size": 374529,
+      "lora_scale": null,
+      "ref_count": 0
+    },
+    "single_ref": {
+      "name": "camp_single_ref",
+      "file": "camp_single_ref.png",
+      "latency_s": 16.11,
+      "sha256": "5442739876a0cf01946bed166984fe7c5fa11dd9ee2d5312de1a58bcc1b8f98a",
+      "byte_size": 389794,
+      "lora_scale": null,
+      "ref_count": 1
+    },
+    "lora16_0.6": {
+      "name": "camp_lora16_s06",
+      "file": "camp_lora16_s06.png",
+      "latency_s": 9.78,
+      "sha256": "83ad25ea4d83e1e3993722d97336b6f7263ac5ebe8f1a5d218e1e9cadb814da4",
+      "byte_size": 374055,
+      "lora_scale": 0.6,
+      "ref_count": 0
+    },
+    "lora16_plus_ref_0.6": {
+      "name": "camp_lora16_plus_ref",
+      "file": "camp_lora16_plus_ref.png",
+      "latency_s": 14.69,
+      "sha256": "a1d774c2a17c488ecca8c88ab620298b6f003b74e1e1db8417252e578908cf77",
+      "byte_size": 387950,
+      "lora_scale": 0.6,
+      "ref_count": 1
+    }
+  },
+  "pixel_diffs_vs_prompt_only": {
+    "single_ref": {
+      "comparable": true,
+      "width": 512,
+      "height": 512,
+      "mae_rgb_0_255": 64.5287,
+      "rmse_rgb_0_255": 92.0686,
+      "changed_pixel_pct": 99.34
+    },
+    "lora16_0.6": {
+      "comparable": true,
+      "width": 512,
+      "height": 512,
+      "mae_rgb_0_255": 1.7908,
+      "rmse_rgb_0_255": 4.0495,
+      "changed_pixel_pct": 87.13
+    },
+    "lora16_plus_ref_0.6": {
+      "comparable": true,
+      "width": 512,
+      "height": 512,
+      "mae_rgb_0_255": 64.5094,
+      "rmse_rgb_0_255": 92.2236,
+      "changed_pixel_pct": 99.29
+    }
+  },
+  "owner_visual_acceptance": "OWNER_REVIEW_REQUIRED"
+}
