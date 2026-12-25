@@ -361,6 +361,16 @@ public final class StudioViewModel: ObservableObject {
         }
     }
 
+    public func updateProject(id: String, name: String, description: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let updated = try await client.updateProject(id: id, name: name, description: description)
+            if let i = projects.firstIndex(where: { $0.id == id }) { projects[i] = updated }
+            statusMessage = "Saved project \(updated.name)"
+        } catch { errorMessage = error.localizedDescription }
+    }
+
     public func deleteProject(_ id: String) async {
         errorMessage = nil
         do {
@@ -473,6 +483,17 @@ public final class StudioViewModel: ObservableObject {
             let updated = try await client.addCharacterReference(characterID: characterID, assetID: assetID)
             if let i = characters.firstIndex(where: { $0.id == characterID }) { characters[i] = updated }
             await loadCharacterVersions(characterID)
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func updateCharacter(id: String, name: String, appearance: String, style: String, note: String = "profile updated") async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let updated = try await client.updateCharacter(id: id, name: name, appearance: appearance, style: style, note: note)
+            if let i = characters.firstIndex(where: { $0.id == id }) { characters[i] = updated }
+            await loadCharacterVersions(id)
+            statusMessage = "Saved character \(updated.name)"
         } catch { errorMessage = error.localizedDescription }
     }
 

@@ -66,6 +66,10 @@ public struct ContentView: View {
     @State private var newCharStyle: String = ""
     @State private var selectedCharID: String?
     @State private var refAssetToAttach: String?
+    @State private var editCharName: String = ""
+    @State private var editCharAppearance: String = ""
+    @State private var editCharStyle: String = ""
+    @State private var editCharNote: String = ""
 
     public init() {}
 
@@ -473,9 +477,34 @@ public struct ContentView: View {
                                 Button(AppStrings.t("Delete", tr: "Sil"), role: .destructive) { pendingDeleteCharacter = c }
                                     .buttonStyle(.bordered)
                             }
-                            InspectorSection(AppStrings.t("Profile", tr: "Profil")) {
-                                Text("Appearance: \(c.appearance)").font(AppTypography.body)
-                                Text("Style: \(c.style)").font(AppTypography.secondary).foregroundStyle(theme.textSecondary)
+                            InspectorSection(AppStrings.t("Edit Profile", tr: "Profili Düzenle")) {
+                                TextField(AppStrings.t("Name", tr: "Ad"), text: $editCharName).textFieldStyle(.roundedBorder)
+                                TextField(AppStrings.t("Appearance", tr: "Görünüm"), text: $editCharAppearance).textFieldStyle(.roundedBorder)
+                                TextField(AppStrings.t("Style", tr: "Stil"), text: $editCharStyle).textFieldStyle(.roundedBorder)
+                                TextField(AppStrings.t("Change Note", tr: "Değişiklik Notu"), text: $editCharNote).textFieldStyle(.roundedBorder)
+                                HStack {
+                                    Button(AppStrings.t("Save Changes", tr: "Kaydet")) {
+                                        Task {
+                                            await vm.updateCharacter(
+                                                id: c.id,
+                                                name: editCharName,
+                                                appearance: editCharAppearance,
+                                                style: editCharStyle,
+                                                note: editCharNote.isEmpty ? "profile updated" : editCharNote
+                                            )
+                                            editCharNote = ""
+                                        }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(theme.accent)
+                                    .disabled(editCharName.trimmingCharacters(in: .whitespaces).isEmpty)
+                                    Button(AppStrings.t("Revert", tr: "Geri Al")) {
+                                        editCharName = c.name
+                                        editCharAppearance = c.appearance
+                                        editCharStyle = c.style
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
                             }
                             InspectorSection(AppStrings.t("Reference Images", tr: "Referans Görseller")) {
                                 Text("Attached IDs: \(c.referenceAssetIDs.isEmpty ? "none" : c.referenceAssetIDs.map { String($0.prefix(8)) }.joined(separator: ", "))")
@@ -505,7 +534,12 @@ public struct ContentView: View {
                             }
                         }
                         .padding(Spacing.xl)
-                        .task(id: c.id) { await vm.loadCharacterVersions(c.id) }
+                        .task(id: c.id) {
+                            editCharName = c.name
+                            editCharAppearance = c.appearance
+                            editCharStyle = c.style
+                            await vm.loadCharacterVersions(c.id)
+                        }
                     } else {
                         EmptyStateCard(
                             icon: "person.crop.rectangle",

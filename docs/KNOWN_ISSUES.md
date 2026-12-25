@@ -12,7 +12,7 @@ Last reconciled: **2026-12-25** (against commit `db448d2`)
 
 ## Open Issues (Active)
 1. **Project Assignments Read Endpoint (`P4.4`):** `POST /projects/{id}/assignments` exists, but `GET /projects/{id}/assignments` is not yet exposed.
-2. **SwiftUI Feature Coverage (`P4.1–P4.4`):** `Workflows` and `Quality Lab` screens do not exist yet; `Characters`, `Agent Studio`, `Model Hub`, `Production`, and `Settings` do not yet expose all backend CRUD/download/edit controls.
+2. **SwiftUI Remaining Polish:** `Workflows` create JSON editor deferred to Phase 5; interactive Dark/Light/TR/EN screenshots and VoiceOver walkthrough require a macOS GUI session with Screen Recording/Accessibility permissions.
 3. **Unverified / Deferred Large Models:**
    - `VisualInference/ChatR-Omni-Image-2.1-Uncensored-MLX-4bit` (`9.91 GB`, `license:other`, SHA `2f02ad87...`): `experimental`, `research-only`, commercial export blocked.
    - `prithivMLmods/PhotoAgent-UGC-Reward-7B-GGUF` (`5.16 GB` Q4+mmproj, `license:mit`, SHA `d62a7a64...`): requires `llama.cpp` (not installed).

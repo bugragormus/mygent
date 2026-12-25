@@ -1,13 +1,17 @@
-# Phase 4 — Screenshot Index
+# Phase 4.1 — Screenshot Index
 
-**Date:** 2026-12-25
+**Date:** 2026-12-25  
+**Target Directory:** `docs/phase4/screenshots/`
 
-## Honest Status
-Automated GUI screenshot capture across all 11 sections in Dark and Light appearances was **NOT RUN** from the headless CLI build environment. No mock, placeholder, or fabricated screenshots were added to the repository.
+## Status
+Automated screenshot capture could **not** run in this session because macOS denied both Accessibility (`osascript` error `-1719`) and Screen Recording (`screencapture: could not create image from display`). **Zero fabricated screenshots exist.**
 
-## Manual Capture Checklist (For Interactive macOS Session)
-1. Launch `./scripts/dev.sh` and `open "dist/Local AI Creator Studio.app"`.
-2. Capture each of the 11 sections in **Dark** and **Light** (`Settings → Appearance`):
-   - `Overview`, `Projects`, `Characters`, `Image Studio`, `Production`, `Agent Studio`, `Workflows`, `Quality Lab`, `Model Hub`, `Assets`, `Settings`.
-3. Capture representative empty & error states (offline banner, empty library, research-only commercial export disabled state).
-4. Verify `1000×680` minimum window width, `1440×900` default, and **Türkçe** language override.
+## Manual Capture Instructions
+To complete visual sign-off:
+1. Optional: grant your terminal app **Screen Recording** and **Accessibility** under *System Settings → Privacy & Security* if you want an agent to automate captures in a future session.
+2. Start backend: `./scripts/dev.sh`
+3. Launch app: `open "dist/Local AI Creator Studio.app"`
+4. Resize window to **`1440 × 900`**, capture each of the 11 sections in **Dark** and **Light** (`Settings → Appearance`):
+   - `overview`, `projects`, `characters`, `image-studio`, `production`, `agent-studio`, `workflows`, `quality-lab`, `model-hub`, `assets`, `settings`.
+5. Repeat spot checks at **`1000 × 680`** and with **`Settings → Language → Türkçe`**.
+6. Verify empty, error (offline banner), and active generation states.

@@ -94,6 +94,8 @@ public struct ProjectsWorkspaceView: View {
     @State private var search: String = ""
     @State private var newName: String = ""
     @State private var newDesc: String = ""
+    @State private var editName: String = ""
+    @State private var editDesc: String = ""
     @State private var pendingDelete: ProjectRecord?
     @State private var assignCharID: String?
     @State private var assignAgentID: String?
@@ -157,6 +159,22 @@ public struct ProjectsWorkspaceView: View {
                                 Button(AppStrings.t("Delete", tr: "Sil"), role: .destructive) { pendingDelete = p }
                                     .buttonStyle(.bordered)
                             }
+                            InspectorSection(AppStrings.t("Edit Project", tr: "Projeyi Düzenle")) {
+                                TextField(AppStrings.t("Name", tr: "Ad"), text: $editName).textFieldStyle(.roundedBorder)
+                                TextField(AppStrings.t("Description", tr: "Açıklama"), text: $editDesc).textFieldStyle(.roundedBorder)
+                                HStack {
+                                    Button(AppStrings.t("Save Changes", tr: "Kaydet")) {
+                                        Task { await vm.updateProject(id: p.id, name: editName, description: editDesc) }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(theme.accent)
+                                    .disabled(editName.trimmingCharacters(in: .whitespaces).isEmpty)
+                                    Button(AppStrings.t("Revert", tr: "Geri Al")) {
+                                        editName = p.name; editDesc = p.description
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                            }
                             InspectorSection(AppStrings.t("Assignments", tr: "Atamalar")) {
                                 if let a = vm.projectAssignments[p.id] {
                                     Text("Characters: \(a.characters.isEmpty ? "none" : a.characters.joined(separator: ", "))").font(AppTypography.mono)
@@ -201,7 +219,11 @@ public struct ProjectsWorkspaceView: View {
                             }
                         }
                         .padding(Spacing.xl)
-                        .task(id: p.id) { await vm.loadProjectDetails(p.id) }
+                        .task(id: p.id) {
+                            editName = p.name
+                            editDesc = p.description
+                            await vm.loadProjectDetails(p.id)
+                        }
                     } else {
                         EmptyStateCard(
                             icon: "folder",
