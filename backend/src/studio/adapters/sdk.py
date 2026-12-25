@@ -272,4 +272,32 @@ def build_default_adapter_registry() -> AdapterRegistry:
             ),
         )
     )
+    from studio.adapters.audio import KokoroAdapter, ChatterboxMultilingualAdapter
+
+    kokoro_ok, _ = KokoroAdapter().is_available()
+    reg.register(
+        AdapterDescriptor(
+            id="mlx-audio-kokoro",
+            runtime="mlx-audio",
+            supported_architectures=("kokoro-82m",),
+            capabilities=("text_to_speech", "preset_voice", "audio_generation"),
+            supports_cancel=True,
+            supports_reference_images=False,
+            installed=kokoro_ok,
+            notes="Kokoro-82M-bf16 (Apache-2.0, EN presets only; no native Turkish).",
+        )
+    )
+    chatterbox_ok, _ = ChatterboxMultilingualAdapter().is_available()
+    reg.register(
+        AdapterDescriptor(
+            id="mlx-audio-chatterbox",
+            runtime="mlx-audio",
+            supported_architectures=("chatterbox-mtl-v3",),
+            capabilities=("text_to_speech", "multilingual_tts", "voice_cloning", "voice_conditioning", "audio_generation"),
+            supports_cancel=True,
+            supports_reference_images=False,
+            installed=chatterbox_ok,
+            notes="Chatterbox Multilingual V3 (MIT, native Turkish + English + 21 languages + authorized voice cloning).",
+        )
+    )
     return reg

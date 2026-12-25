@@ -69,3 +69,9 @@
 - **Defer Phase 6.5B Video:** Preserved all Phase 6.5A video research; prioritize lightweight local audio/voice first.
 - **Select Kokoro-82M + Chatterbox Multilingual v3:** Verified `Qwen3-TTS` and `Kokoro-82M` do **not** officially list Turkish (`tr`), whereas `Chatterbox Multilingual` (`MIT`) explicitly supports `tr` + cross-lingual voice cloning.
 - **Isolated `audio-env/`:** All future audio runtime deps stay isolated from `mflux`, `mlx-lm`, `mlx-vlm`, and `llama.cpp`.
+
+
+## Phase 6.6B Decisions (2026-12-25)
+- **Isolated `audio-env/` worker:** Executed via cancellable subprocess (`audio-env/worker.py`) under `Scheduler.acquire_heavy_slot` so `backend/.venv`, `mflux`, `mlx-lm`, `mlx-vlm`, and `llama.cpp` remain untouched.
+- **Offline Kokoro:** Pre-installed `en_core_web_sm==3.8.0` directly via `uv` and uninstalled unused `spacy-curated-transformers` (`torch 2.16` `torch.jit.script` incompatibility).
+- **Chatterbox V3 MLX loading:** Written V3 vocab sizes (`2454`/`8194`) into local `config.json`, converted `conds.pt` → `conds.safetensors` with derived `prompt_feat_len`/`prompt_token_len`, and invoked `model.eval()` for inference-mode `BatchNorm` during `ref_audio` conditioning.

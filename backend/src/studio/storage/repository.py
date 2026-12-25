@@ -24,6 +24,7 @@ from studio.domain.models import (
     WorkflowRun,
 )
 from studio.storage.agents_store import AgentStore
+from studio.storage.audio_store import AudioStore
 from studio.storage.db import connect, migrate
 from studio.storage.graphs_store import GraphStore
 from studio.storage.projects_store import ProjectStore
@@ -133,6 +134,8 @@ class Repository:
         self.agents = AgentStore(self.conn, self._lock)
         self.projects = ProjectStore(self.conn, self._lock)
         self.graphs = GraphStore(self.conn, self._lock)
+        self.audio = AudioStore(self.conn, self._lock)
+        self.audio.seed_default_profiles()
 
     def close(self) -> None:
         with self._lock:

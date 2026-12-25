@@ -1,0 +1,98 @@
+{
+  "samples": [
+    {
+      "sample": "en_kokoro_heart",
+      "model": "kokoro-82m-bf16",
+      "duration_s": 6.95,
+      "sample_rate": 192000,
+      "inference_s": 1.8788,
+      "load_s": 0.1013,
+      "rtf": 0.2703,
+      "bytes": 2668902,
+      "file": "outputs/audio-verification/en_kokoro_heart_norm.wav",
+      "note": "Kokoro af_heart EN ad"
+    },
+    {
+      "sample": "en_kokoro_adam",
+      "model": "kokoro-82m-bf16",
+      "duration_s": 6.175,
+      "sample_rate": 192000,
+      "inference_s": 1.4971,
+      "load_s": 0.0236,
+      "rtf": 0.2424,
+      "bytes": 2371302,
+      "file": "outputs/audio-verification/en_kokoro_adam_norm.wav",
+      "note": "Kokoro am_adam EN ad speed=1.05"
+    },
+    {
+      "sample": "tr_chatterbox_ad",
+      "model": "chatterbox-mtl-v3",
+      "duration_s": 11.6,
+      "sample_rate": 192000,
+      "inference_s": 5.8636,
+      "load_s": 0.2351,
+      "rtf": 0.5055,
+      "bytes": 4454502,
+      "file": "outputs/audio-verification/tr_chatterbox_ad_norm.wav",
+      "note": "Chatterbox TR diacritics + date + price"
+    },
+    {
+      "sample": "tr_en_mixed_chatterbox",
+      "model": "chatterbox-mtl-v3",
+      "duration_s": 4.44,
+      "sample_rate": 192000,
+      "inference_s": 2.3485,
+      "load_s": 0.2414,
+      "rtf": 0.529,
+      "bytes": 1705062,
+      "file": "outputs/audio-verification/tr_en_mixed_chatterbox_norm.wav",
+      "note": "Chatterbox mixed TR-EN"
+    },
+    {
+      "sample": "en_chatterbox",
+      "model": "chatterbox-mtl-v3",
+      "duration_s": 4.32,
+      "sample_rate": 192000,
+      "inference_s": 2.042,
+      "load_s": 0.2264,
+      "rtf": 0.4727,
+      "bytes": 1658982,
+      "file": "outputs/audio-verification/en_chatterbox_norm.wav",
+      "note": "Chatterbox EN"
+    },
+    {
+      "sample": "en_chatterbox_synth_ref",
+      "model": "chatterbox-mtl-v3",
+      "duration_s": 5.9,
+      "sample_rate": 192000,
+      "inference_s": 4.3823,
+      "load_s": 0.2281,
+      "rtf": 0.7428,
+      "bytes": 2265702,
+      "file": "outputs/audio-verification/en_chatterbox_synth_ref_norm.wav",
+      "note": "Synthetic ref conditioning (NOT real-person cloning claim)"
+    }
+  ],
+  "swap_start": "total = 5120.00M  used = 4578.88M  free = 541.12M  (encrypted)",
+  "dialogue_en": {
+    "file": "outputs/audio-verification/dialogue_2speaker_en.wav",
+    "duration_s": 13.475,
+    "sample_rate": 24000,
+    "channels": 1,
+    "codec": "pcm_s16le",
+    "container": "wav",
+    "bit_rate": 384046,
+    "byte_size": 646878
+  },
+  "mp3_export_tr": {
+    "file": "outputs/audio-verification/tr_chatterbox_ad.mp3",
+    "duration_s": 11.6,
+    "sample_rate": 48000,
+    "channels": 1,
+    "codec": "mp3",
+    "container": "mp3",
+    "bit_rate": 119186,
+    "byte_size": 172821
+  },
+  "swap_end": "total = 6144.00M  used = 5089.50M  free = 1054.50M  (encrypted)"
+}

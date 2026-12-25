@@ -62,6 +62,62 @@ from studio.workflows.graph_schema import (
 logger = logging.getLogger("studio.api")
 
 
+class CreateVoiceProfileRequest(BaseModel):
+    name: str
+    description: str = ""
+    model_id: str = "chatterbox-mtl-v3"
+    language: str = "tr"
+    voice_type: Literal["preset", "custom_preset", "reference"] = "preset"
+    preset_voice: str | None = None
+    style_params: dict[str, Any] = {}
+    project_id: str | None = None
+    character_id: str | None = None
+    consent_confirmed: bool = False
+    consent_note: str = ""
+    commercial_allowed: bool = True
+
+
+class UpdateVoiceProfileRequest(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    language: str | None = None
+    preset_voice: str | None = None
+    style_params: dict[str, Any] | None = None
+    project_id: str | None = None
+    character_id: str | None = None
+    archived: bool | None = None
+    change_note: str = "updated"
+
+
+class AudioGenerateRequest(BaseModel):
+    text: str
+    voice_profile_id: str | None = None
+    model_id: str | None = None
+    language: str | None = None
+    preset_voice: str | None = None
+    speed: float = 1.0
+    exaggeration: float = 0.3
+    cfg_weight: float = 0.5
+    temperature: float = 0.8
+    normalize: bool = True
+    project_id: str | None = None
+    character_id: str | None = None
+
+
+class AudioDialogueSegment(BaseModel):
+    speaker: str
+    voice_profile_id: str
+    text: str
+    language: str | None = None
+    pause_s: float = 0.25
+
+
+class AudioDialogueRequest(BaseModel):
+    segments: list[AudioDialogueSegment]
+    normalize: bool = True
+    project_id: str | None = None
+
+
 class UpscaleAssetRequest(BaseModel):
     resolution: int = 1024
     softness: float = 0.0
@@ -1163,6 +1219,320 @@ def create_app(
         )
         repo.create_asset(enhanced)
         return {"asset": enhanced.model_dump(mode="json"), "upscale": up.to_dict()}
+
+    # MARK: - Phase 6.6B Audio & Voice Studio API
+    @app.get("/audio/models", dependencies=[Depends(require_auth)])
+    def list_audio_models() -> list[dict[str, Any]]:
+        from studio.adapters.audio import (
+            CHATTERBOX_LANGUAGES,
+            CHATTERBOX_MODEL_ID,
+            CHATTERBOX_REVISION,
+            KOKORO_MODEL_ID,
+            KOKORO_PRESETS,
+            KOKORO_REVISION,
+            ChatterboxMultilingualAdapter,
+            KokoroAdapter,
+        )
+
+        k_ok, k_reason = KokoroAdapter().is_available()
+        c_ok, c_reason = ChatterboxMultilingualAdapter().is_available()
+        return [
+            {
+                "id": KOKORO_MODEL_ID,
+                "name": "Kokoro 82M BF16",
+                "revision": KOKORO_REVISION,
+                "runtime": "mlx-audio",
+                "license": "Apache-2.0",
+                "commercial_status": "allowed",
+                "languages": ["en"],
+                "presets": list(KOKORO_PRESETS),
+                "capabilities": ["text_to_speech", "preset_voice"],
+                "installed": k_ok,
+                "unavailable_reason": k_reason,
+            },
+            {
+                "id": CHATTERBOX_MODEL_ID,
+                "name": "Chatterbox Multilingual V3",
+                "revision": CHATTERBOX_REVISION,
+                "runtime": "mlx-audio",
+                "license": "MIT",
+                "commercial_status": "allowed",
+                "languages": list(CHATTERBOX_LANGUAGES),
+                "presets": [],
+                "capabilities": ["text_to_speech", "multilingual_tts", "voice_cloning", "voice_conditioning"],
+                "installed": c_ok,
+                "unavailable_reason": c_reason,
+            },
+        ]
+
+    @app.get("/voices", dependencies=[Depends(require_auth)])
+    def list_voices(include_archived: bool = False) -> list[dict[str, Any]]:
+        return repo.audio.list_voice_profiles(include_archived=include_archived)
+
+    @app.post("/voices", dependencies=[Depends(require_auth)], status_code=201)
+    def create_voice(body: CreateVoiceProfileRequest) -> dict[str, Any]:
+        from studio.adapters.audio import CHATTERBOX_REVISION, KOKORO_MODEL_ID, KOKORO_REVISION
+
+        if body.voice_type == "reference" and not body.consent_confirmed:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "CONSENT_REQUIRED", "message": "Authorization declaration is required for reference voices."},
+            )
+        rev = KOKORO_REVISION if body.model_id == KOKORO_MODEL_ID else CHATTERBOX_REVISION
+        data = body.model_dump()
+        data["model_revision"] = rev
+        return repo.audio.create_voice_profile(data)
+
+    @app.put("/voices/{profile_id}", dependencies=[Depends(require_auth)])
+    def update_voice(profile_id: str, body: UpdateVoiceProfileRequest) -> dict[str, Any]:
+        patch = {k: v for k, v in body.model_dump().items() if v is not None and k != "change_note"}
+        updated = repo.audio.update_voice_profile(profile_id, patch, change_note=body.change_note)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Voice profile not found")
+        return updated
+
+    @app.get("/voices/{profile_id}/versions", dependencies=[Depends(require_auth)])
+    def get_voice_versions(profile_id: str) -> list[dict[str, Any]]:
+        if not repo.audio.get_voice_profile(profile_id):
+            raise HTTPException(status_code=404, detail="Voice profile not found")
+        return repo.audio.list_voice_versions(profile_id)
+
+    @app.delete("/voices/{profile_id}", dependencies=[Depends(require_auth)])
+    def delete_voice(profile_id: str) -> dict[str, Any]:
+        ok = repo.audio.delete_voice_profile(profile_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Voice profile not found")
+        return {"deleted": True, "id": profile_id}
+
+    @app.get("/audio/assets", dependencies=[Depends(require_auth)])
+    def list_audio_assets(project_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        return repo.audio.list_audio_assets(project_id=project_id, limit=limit)
+
+    @app.get("/audio/assets/{asset_id}/file", dependencies=[Depends(require_auth)])
+    def get_audio_asset_file(asset_id: str) -> FileResponse:
+        a = repo.audio.get_audio_asset(asset_id)
+        if not a:
+            raise HTTPException(status_code=404, detail="Audio asset not found")
+        path = safe_resolve(settings.assets_dir, a["relative_path"])
+        if not path.exists():
+            raise HTTPException(status_code=404, detail="Audio file missing on disk")
+        media_type = "audio/mpeg" if a["format"] == "mp3" else "audio/wav"
+        return FileResponse(str(path), media_type=media_type, filename=f"{asset_id}.{a['format']}")
+
+    @app.post("/audio/assets/{asset_id}/export", dependencies=[Depends(require_auth)])
+    def export_audio_asset(asset_id: str, fmt: Literal["wav", "mp3"] = "mp3", mode: Literal["internal", "commercial"] = "internal") -> FileResponse:
+        from studio.audio.processor import convert_audio
+
+        a = repo.audio.get_audio_asset(asset_id)
+        if not a:
+            raise HTTPException(status_code=404, detail="Audio asset not found")
+        if mode == "commercial" and a["commercial_status"] != "allowed":
+            raise HTTPException(status_code=403, detail={"code": "COMMERCIAL_EXPORT_BLOCKED"})
+        src = safe_resolve(settings.assets_dir, a["relative_path"])
+        if a["format"] == fmt:
+            return FileResponse(str(src), media_type="audio/mpeg" if fmt == "mp3" else "audio/wav", filename=f"{asset_id}.{fmt}")
+        out_rel = f"audio/exports/{asset_id}.{fmt}"
+        out_path = safe_resolve(settings.assets_dir, out_rel)
+        convert_audio(src, out_path, fmt=fmt)
+        return FileResponse(str(out_path), media_type="audio/mpeg" if fmt == "mp3" else "audio/wav", filename=f"{asset_id}.{fmt}")
+
+    @app.post("/audio/generate", dependencies=[Depends(require_auth)], status_code=201)
+    def generate_audio(body: AudioGenerateRequest) -> dict[str, Any]:
+        import hashlib
+        from studio.adapters.audio import (
+            CHATTERBOX_MODEL_ID,
+            KOKORO_MODEL_ID,
+            ChatterboxMultilingualAdapter,
+            KokoroAdapter,
+        )
+        from studio.audio.processor import normalize_audio, probe_audio
+        from studio.audio.segmenter import segment_text
+        from studio.domain.models import new_id
+
+        text = body.text.strip()
+        if not text:
+            raise HTTPException(status_code=400, detail={"code": "EMPTY_SCRIPT", "message": "Script text cannot be empty."})
+
+        prof = repo.audio.get_voice_profile(body.voice_profile_id) if body.voice_profile_id else None
+        model_id = body.model_id or (prof["model_id"] if prof else KOKORO_MODEL_ID)
+        lang = body.language or (prof["language"] if prof else ("tr" if model_id == CHATTERBOX_MODEL_ID else "en"))
+        if model_id == KOKORO_MODEL_ID and lang == "tr":
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "UNSUPPORTED_LANGUAGE", "message": "Kokoro does not support Turkish natively. Select Chatterbox Multilingual V3."},
+            )
+
+        aid = new_id()
+        raw_rel = f"audio/{aid}_raw.wav"
+        raw_path = safe_resolve(settings.assets_dir, raw_rel)
+        raw_path.parent.mkdir(parents=True, exist_ok=True)
+        final_rel = f"audio/{aid}.wav"
+        final_path = safe_resolve(settings.assets_dir, final_rel)
+
+        try:
+            with scheduler.acquire_heavy_slot(owner=f"audio:{model_id}"):
+                if model_id == KOKORO_MODEL_ID:
+                    voice = body.preset_voice or (prof["preset_voice"] if prof else None) or "af_heart"
+                    res = KokoroAdapter().synthesize(
+                        text,
+                        raw_path,
+                        voice=voice,
+                        speed=body.speed,
+                        lang_code="b" if lang.startswith("en-gb") else "a",
+                    )
+                else:
+                    ref_p = safe_resolve(settings.assets_dir, prof["reference_audio_path"]) if (prof and prof.get("reference_audio_path")) else None
+                    res = ChatterboxMultilingualAdapter().synthesize(
+                        text,
+                        raw_path,
+                        lang_code=lang,
+                        exaggeration=body.exaggeration,
+                        cfg_weight=body.cfg_weight,
+                        temperature=body.temperature,
+                        ref_audio=ref_p,
+                    )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail={"code": "INVALID_AUDIO_REQUEST", "message": str(exc)}) from exc
+
+        if body.normalize:
+            normalize_audio(raw_path, final_path)
+            raw_path.unlink(missing_ok=True)
+        else:
+            raw_path.rename(final_path)
+
+        info = probe_audio(final_path)
+        raw_bytes = final_path.read_bytes()
+        comm = "allowed" if (prof is None or prof.get("commercial_allowed", True)) else "restricted"
+        record = repo.audio.create_audio_asset(
+            {
+                "id": aid,
+                "project_id": body.project_id or (prof["project_id"] if prof else None),
+                "character_id": body.character_id or (prof["character_id"] if prof else None),
+                "voice_profile_id": prof["id"] if prof else None,
+                "voice_profile_version": prof["version"] if prof else None,
+                "parent_ids": [],
+                "relative_path": final_rel,
+                "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+                "byte_size": len(raw_bytes),
+                "duration_s": info["duration_s"],
+                "sample_rate": info["sample_rate"],
+                "channels": info["channels"],
+                "format": "wav",
+                "script_text": text,
+                "normalized_text": None,
+                "language": lang,
+                "model_id": res.model_id,
+                "model_revision": res.model_revision,
+                "params": {
+                    "segments": len(segment_text(text)),
+                    "normalized": body.normalize,
+                    "speed": body.speed,
+                    "exaggeration": body.exaggeration,
+                    "cfg_weight": body.cfg_weight,
+                    "temperature": body.temperature,
+                },
+                "inference_s": res.inference_s,
+                "rtf": res.rtf,
+                "synthetic_label": True,
+                "commercial_status": comm,
+                "approved": False,
+            }
+        )
+        events.publish("audio_asset_created", record)
+        return record
+
+    @app.post("/audio/dialogue", dependencies=[Depends(require_auth)], status_code=201)
+    def generate_dialogue(body: AudioDialogueRequest) -> dict[str, Any]:
+        import hashlib
+        from studio.adapters.audio import KOKORO_MODEL_ID, ChatterboxMultilingualAdapter, KokoroAdapter
+        from studio.audio.processor import concatenate_audio, normalize_audio, probe_audio
+        from studio.domain.models import new_id
+
+        if not body.segments:
+            raise HTTPException(status_code=400, detail={"code": "EMPTY_DIALOGUE"})
+        seg_paths: list[Path] = []
+        seg_ids: list[str] = []
+        total_inf = 0.0
+        comm = "allowed"
+
+        with scheduler.acquire_heavy_slot(owner="audio:dialogue"):
+            for seg in body.segments:
+                prof = repo.audio.get_voice_profile(seg.voice_profile_id)
+                if not prof:
+                    raise HTTPException(status_code=404, detail=f"Voice profile '{seg.voice_profile_id}' not found")
+                if not prof.get("commercial_allowed", True):
+                    comm = "restricted"
+                sid = new_id()
+                srel = f"audio/{sid}.wav"
+                spath = safe_resolve(settings.assets_dir, srel)
+                lang = seg.language or prof["language"]
+                if prof["model_id"] == KOKORO_MODEL_ID:
+                    res = KokoroAdapter().synthesize(seg.text, spath, voice=prof.get("preset_voice") or "af_heart", lang_code="a")
+                else:
+                    res = ChatterboxMultilingualAdapter().synthesize(seg.text, spath, lang_code=lang)
+                total_inf += res.inference_s
+                info = probe_audio(spath)
+                b = spath.read_bytes()
+                repo.audio.create_audio_asset(
+                    {
+                        "id": sid,
+                        "project_id": body.project_id,
+                        "voice_profile_id": prof["id"],
+                        "voice_profile_version": prof["version"],
+                        "relative_path": srel,
+                        "sha256": hashlib.sha256(b).hexdigest(),
+                        "byte_size": len(b),
+                        "duration_s": info["duration_s"],
+                        "sample_rate": info["sample_rate"],
+                        "channels": info["channels"],
+                        "format": "wav",
+                        "script_text": f"[{seg.speaker}] {seg.text}",
+                        "language": lang,
+                        "model_id": res.model_id,
+                        "model_revision": res.model_revision,
+                        "inference_s": res.inference_s,
+                        "rtf": res.rtf,
+                        "commercial_status": "allowed" if prof.get("commercial_allowed", True) else "restricted",
+                    }
+                )
+                seg_paths.append(spath)
+                seg_ids.append(sid)
+
+        did = new_id()
+        concat_path = safe_resolve(settings.assets_dir, f"audio/{did}_concat.wav")
+        final_rel = f"audio/{did}.wav"
+        final_path = safe_resolve(settings.assets_dir, final_rel)
+        concatenate_audio(seg_paths, concat_path, pause_s=body.segments[0].pause_s)
+        if body.normalize:
+            normalize_audio(concat_path, final_path)
+            concat_path.unlink(missing_ok=True)
+        else:
+            concat_path.rename(final_path)
+        info = probe_audio(final_path)
+        raw_bytes = final_path.read_bytes()
+        assembled = repo.audio.create_audio_asset(
+            {
+                "id": did,
+                "project_id": body.project_id,
+                "parent_ids": seg_ids,
+                "relative_path": final_rel,
+                "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+                "byte_size": len(raw_bytes),
+                "duration_s": info["duration_s"],
+                "sample_rate": info["sample_rate"],
+                "channels": info["channels"],
+                "format": "wav",
+                "script_text": "\n".join(f"[{s.speaker}] {s.text}" for s in body.segments),
+                "language": body.segments[0].language or "en",
+                "model_id": "dialogue-assembled",
+                "model_revision": "ffmpeg-9.1",
+                "params": {"segment_ids": seg_ids, "normalized": body.normalize},
+                "inference_s": round(total_inf, 4),
+                "rtf": round(total_inf / max(info["duration_s"], 0.001), 4),
+                "commercial_status": comm,
+            }
+        )
+        return {"assembled": assembled, "segment_ids": seg_ids}
 
     @app.get("/events", dependencies=[Depends(require_auth)])
     async def event_stream(request: Request) -> StreamingResponse:

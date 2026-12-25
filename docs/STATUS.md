@@ -195,3 +195,10 @@ M2 kabul kriterleri karşılandı (**9/9 test PASS**, gerçek `MfluxAdapter` uç
 - **Owner Decision:** Phase 6.5B video intentionally deferred (research preserved).
 - **Completed (`M0–M10`):** 10 architecture/research/approval docs under `docs/phase6/AUDIO_*.md` and `VOICE_PROFILE_SCHEMA.md`.
 - **Recommended:** **Kokoro-82M (`0.305 GiB`, Apache-2.0, EN)** + **Chatterbox Multilingual v3 (`~2.98 GiB`, MIT, native TR + EN + cloning)**. Zero weights downloaded; awaiting Phase 6.6B approval.
+
+
+## Phase 6.6B — Production Local Audio & Voice Studio (2026-12-25)
+- **Status:** **`CONDITIONAL`** (technical, real-inference & resource checks PASS; **Audio Studio UI & subjective listening quality are `OWNER REVIEW REQUIRED`**).
+- **Models installed & verified:** `kokoro-82m-bf16` (`327 MB`, Apache-2.0, `RTF 0.242–0.270`) & `chatterbox-mtl-v3` (`3.0 GB`, MIT, TR+EN+ref conditioning, `RTF 0.473–0.743`).
+- **Isolated runtime:** `audio-env/.venv` (`1.2 GB`, `mlx==0.33.0`, `mlx-audio==0.6.13`, `requirements.lock`).
+- **Tests:** Backend `62 passed, 1 skipped, 1 warning` · Swift `5 passed, 0 failed` · Release `.app` signed cleanly (`68 Gi` free disk).

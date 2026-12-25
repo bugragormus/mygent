@@ -56,3 +56,10 @@ Bu belge, yerel olarak kurulu veya model registry'de tanımlı tüm bileşenleri
 - `ResembleAI/chatterbox` (`5bb1f6ee...`): **MIT** (`allowed`)
 - `mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16` / `1.7B-Base-bf16`: **Apache-2.0** (`allowed`, no official `tr`)
 - `mlx-community/Dia-1.6B` / `KittenML/kitten-tts-nano-0.1`: **Apache-2.0** (`allowed`)
+
+
+## Phase 6.6B Installed Audio Artifacts (2026-12-25)
+| Model ID | Repo / Revision | Installed Size | License | Commercial Status | Verification |
+|---|---|---|---|---|---|
+| `kokoro-82m-bf16` | `mlx-community/Kokoro-82M-bf16` (`a71e4d38...`) | `327 MB` | Apache-2.0 | `allowed` | **PASS** (SHA-256 + real EN TTS) |
+| `chatterbox-mtl-v3` | `ResembleAI/chatterbox` (`5bb1f6ee...`) | `3.0 GB` | MIT | `allowed` | **PASS** (SHA-256 + real TR/EN/synth-ref TTS) |

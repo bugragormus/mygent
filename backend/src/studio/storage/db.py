@@ -296,6 +296,75 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_graph_runs_graph ON graph_runs(graph_id, created_at);
         """,
     ),
+    (
+        7,
+        """
+        CREATE TABLE IF NOT EXISTS voice_profiles (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            model_id TEXT NOT NULL,
+            model_revision TEXT NOT NULL,
+            language TEXT NOT NULL DEFAULT 'en',
+            voice_type TEXT NOT NULL DEFAULT 'preset',
+            preset_voice TEXT,
+            reference_audio_path TEXT,
+            reference_transcript TEXT,
+            style_params_json TEXT NOT NULL DEFAULT '{}',
+            preview_audio_asset_id TEXT,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            character_id TEXT REFERENCES characters(id) ON DELETE SET NULL,
+            consent_confirmed INTEGER NOT NULL DEFAULT 0,
+            consent_note TEXT NOT NULL DEFAULT '',
+            commercial_allowed INTEGER NOT NULL DEFAULT 1,
+            archived INTEGER NOT NULL DEFAULT 0,
+            version INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS voice_profile_versions (
+            id TEXT PRIMARY KEY,
+            profile_id TEXT NOT NULL REFERENCES voice_profiles(id) ON DELETE CASCADE,
+            version INTEGER NOT NULL,
+            snapshot_json TEXT NOT NULL,
+            change_note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS audio_assets (
+            id TEXT PRIMARY KEY,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            character_id TEXT REFERENCES characters(id) ON DELETE SET NULL,
+            voice_profile_id TEXT REFERENCES voice_profiles(id) ON DELETE SET NULL,
+            voice_profile_version INTEGER,
+            parent_ids_json TEXT NOT NULL DEFAULT '[]',
+            relative_path TEXT NOT NULL,
+            sha256 TEXT NOT NULL,
+            byte_size INTEGER NOT NULL,
+            duration_s REAL NOT NULL,
+            sample_rate INTEGER NOT NULL,
+            channels INTEGER NOT NULL DEFAULT 1,
+            format TEXT NOT NULL DEFAULT 'wav',
+            script_text TEXT NOT NULL,
+            normalized_text TEXT,
+            language TEXT NOT NULL,
+            model_id TEXT NOT NULL,
+            model_revision TEXT NOT NULL,
+            params_json TEXT NOT NULL DEFAULT '{}',
+            inference_s REAL NOT NULL DEFAULT 0.0,
+            rtf REAL NOT NULL DEFAULT 0.0,
+            synthetic_label INTEGER NOT NULL DEFAULT 1,
+            commercial_status TEXT NOT NULL DEFAULT 'allowed',
+            approved INTEGER NOT NULL DEFAULT 0,
+            workflow_run_id TEXT,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_audio_assets_created ON audio_assets(created_at);
+        CREATE INDEX IF NOT EXISTS idx_audio_assets_project ON audio_assets(project_id);
+        """,
+    ),
 ]
 
 

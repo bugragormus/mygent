@@ -84,3 +84,9 @@ Script: [benchmark_zimage.py](../scripts/benchmark_zimage.py) (`--mlx-cache-limi
 
 ## Phase 6.6A Note (2026-12-25)
 - Research & architecture milestone only; zero audio weights downloaded or locally benchmarked yet. Real audio RTF/latency benchmarks are planned in `docs/phase6/AUDIO_VERIFICATION_PLAN.md` for Phase 6.6B.
+
+
+## Phase 6.6B — Real Local Audio Benchmarks (2026-12-25)
+- `Kokoro-82M-bf16` (EN): `6.95s` / `1.88s` (`RTF=0.270`), `6.17s` / `1.50s` (`RTF=0.242`), cold load `0.03s`.
+- `Chatterbox Multilingual V3`: TR ad `11.60s` / `5.86s` (`RTF=0.505`), mixed TR-EN `4.44s` / `2.35s` (`RTF=0.529`), EN `4.32s` / `2.04s` (`RTF=0.473`), synthetic-ref `5.90s` / `4.38s` (`RTF=0.743`).
+- FFmpeg 9.1: 2-speaker EN dialogue concat `13.47s`, TR MP3 export `11.60s` (`172 KB`).
