@@ -192,6 +192,10 @@ public struct VisualWorkflowStudioView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .disabled(currentGraph == nil || currentGraph?.status == "published")
+                                Button(AppStrings.t("Import JSON", tr: "JSON İçe Aktar")) {
+                                    importJSON()
+                                }
+                                .buttonStyle(.bordered)
                                 Button(AppStrings.t("Export JSON", tr: "JSON Dışa Aktar")) {
                                     exportJSON()
                                 }
@@ -252,6 +256,9 @@ public struct VisualWorkflowStudioView: View {
                                     Button(AppStrings.t("Copy", tr: "Kopyala")) {
                                         clipboardNodes = draftGraph.nodes.filter { selectedNodeIDs.contains($0.id) }
                                     }.buttonStyle(.bordered)
+                                    Button(AppStrings.t("Paste", tr: "Yapıştır")) {
+                                        pasteNodes()
+                                    }.buttonStyle(.bordered).disabled(clipboardNodes.isEmpty)
                                     Button(AppStrings.t("Delete", tr: "Sil"), role: .destructive) {
                                         deleteSelectedNodes()
                                     }.buttonStyle(.borderless)
@@ -461,5 +468,40 @@ public struct VisualWorkflowStudioView: View {
         if panel.runModal() == .OK, let url = panel.url {
             try? data.write(to: url, options: .atomic)
         }
+    }
+
+    private func importJSON() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try Data(contentsOf: url)
+            let decoded = try JSONDecoder().decode(GraphPayloadDTO.self, from: data)
+            pushUndo()
+            draftGraph = decoded
+            vm.statusMessage = "Imported workflow JSON (\(decoded.nodes.count) nodes)"
+        } catch {
+            vm.errorMessage = "Invalid workflow JSON: \(error.localizedDescription)"
+        }
+    }
+
+    private func pasteNodes() {
+        guard !clipboardNodes.isEmpty else { return }
+        pushUndo()
+        var newSelection: Set<String> = []
+        for src in clipboardNodes {
+            let clone = GraphNodeDTO(
+                id: "n-\(UUID().uuidString.prefix(6))",
+                type: src.type,
+                label: "\(src.label) Copy",
+                position: GraphPositionDTO(x: src.position.x + 36, y: src.position.y + 36),
+                params: src.params
+            )
+            draftGraph.nodes.append(clone)
+            newSelection.insert(clone.id)
+        }
+        selectedNodeIDs = newSelection
     }
 }

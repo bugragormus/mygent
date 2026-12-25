@@ -410,8 +410,12 @@ class GraphExecutor:
                 cond_val = str(inputs["review"].get(field, "")) == expected
             else:
                 cond_val = bool(p.get("default", False))
-            payload = inputs.get("review") if "review" in inputs else inputs.get("condition")
-            out_dict = {"true": payload} if cond_val else {"false": payload}
+            if cond_val:
+                true_payload = inputs.get("image") if "image" in inputs else inputs.get("review", inputs.get("condition"))
+                out_dict: dict[str, Any] = {"true": true_payload}
+            else:
+                false_payload = inputs.get("review") if "review" in inputs else inputs.get("condition")
+                out_dict = {"false": false_payload}
             return out_dict, GraphNodeState(
                 node_id=node.id,
                 status=GraphNodeExecutionStatus.SUCCEEDED,
@@ -437,7 +441,13 @@ class GraphExecutor:
             )
 
         if t == "asset_output":
-            asset_id = str(inputs["image"])
+            raw_img = inputs["image"]
+            if isinstance(raw_img, dict):
+                asset_id = str(raw_img.get("asset_id") or "")
+            else:
+                asset_id = str(raw_img)
+            if not asset_id or self.repo.get_asset(asset_id) is None:
+                raise RuntimeError(f"asset_output received invalid asset payload: {raw_img!r}")
             return {"image": asset_id}, GraphNodeState(
                 node_id=node.id,
                 status=GraphNodeExecutionStatus.SUCCEEDED,

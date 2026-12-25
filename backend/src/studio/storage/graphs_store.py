@@ -35,7 +35,7 @@ class GraphStore:
             for wf in default_graph_templates():
                 self.conn.execute(
                     """
-                    INSERT OR IGNORE INTO graph_workflows (
+                    INSERT OR REPLACE INTO graph_workflows (
                         id, project_id, name, description, version, status,
                         is_template, graph_json, schema_version, created_at, updated_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

@@ -175,6 +175,7 @@ NODE_CATALOG: list[NodeTypeSpec] = [
         inputs=[
             PortSpec(name="condition", port_type=PortType.BOOLEAN),
             PortSpec(name="review", port_type=PortType.REVIEW),
+            PortSpec(name="image", port_type=PortType.IMAGE),
         ],
         outputs=[
             PortSpec(name="true", port_type=PortType.ANY),
@@ -505,6 +506,7 @@ def default_graph_templates() -> list[GraphWorkflow]:
                     GraphEdge(id="e3", source_node_id="n1", source_port="text", target_node_id="n3", target_port="prompt"),
                     GraphEdge(id="e4", source_node_id="n3", source_port="passed", target_node_id="n4", target_port="condition"),
                     GraphEdge(id="e5", source_node_id="n3", source_port="review", target_node_id="n4", target_port="review"),
+                    GraphEdge(id="e5b", source_node_id="n2", source_port="image", target_node_id="n4", target_port="image"),
                     GraphEdge(id="e6", source_node_id="n4", source_port="true", target_node_id="n6", target_port="image"),
                     GraphEdge(id="e7", source_node_id="n4", source_port="false", target_node_id="n5", target_port="review"),
                     GraphEdge(id="e8", source_node_id="n1", source_port="text", target_node_id="n5", target_port="prompt"),
