@@ -279,6 +279,45 @@ public actor APIClient {
         try await requestDelete(path: "/workflow-definitions/\(id)")
     }
 
+    // MARK: - Phase 5 Visual Workflow Graphs
+    public func getGraphCatalog() async throws -> [NodeTypeSpecDTO] {
+        let res: GraphCatalogResponse = try await request("GET", path: "/graph-catalog")
+        return res.nodes
+    }
+
+    public func listGraphs() async throws -> [GraphWorkflowDTO] {
+        try await request("GET", path: "/graphs")
+    }
+
+    public func updateGraph(id: String, name: String, graph: GraphPayloadDTO) async throws -> GraphWorkflowDTO {
+        struct Payload: Codable { let name: String; let graph: GraphPayloadDTO }
+        return try await request("PUT", path: "/graphs/\(id)", body: Payload(name: name, graph: graph))
+    }
+
+    public func duplicateGraph(id: String) async throws -> GraphWorkflowDTO {
+        try await request("POST", path: "/graphs/\(id)/duplicate")
+    }
+
+    public func publishGraph(id: String) async throws -> GraphWorkflowDTO {
+        try await request("POST", path: "/graphs/\(id)/publish")
+    }
+
+    public func validateGraph(id: String) async throws -> GraphValidationDTO {
+        try await request("POST", path: "/graphs/\(id)/validate")
+    }
+
+    public func runGraph(id: String) async throws -> GraphRunDTO {
+        try await request("POST", path: "/graphs/\(id)/run")
+    }
+
+    public func listGraphRuns() async throws -> [GraphRunDTO] {
+        try await request("GET", path: "/graph-runs")
+    }
+
+    public func cancelGraphRun(id: String) async throws -> GraphRunDTO {
+        try await request("POST", path: "/graph-runs/\(id)/cancel")
+    }
+
     // MARK: - SSE Stream
     public func streamEvents(onEvent: @escaping @Sendable (String, Data?) -> Void) async throws {
         let req = makeRequest("GET", path: "/events", requiresAuth: true)

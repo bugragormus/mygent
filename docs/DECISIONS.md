@@ -34,3 +34,8 @@
 - **Tarih:** 2026-12-25
 - **Durum:** Kabul edildi ve doğrulandı
 - **Karar:** `MfluxAdapter` her `ModelRecord.architecture` değerini açık CLI'a yönlendirir; doğrulanmamış mimariler (`chatr-omni-2.1-mlx-4bit`) açık `UNSUPPORTED_ARCHITECTURE` hatası döndürür. Ticari export yalnızca `GET /assets/{id}/export?mode=commercial` üzerinden `commercial_status == allowed` olduğunda açılır; dahili önizleme (`GET /assets/{id}/file`) ve `mode=internal` lisans header'larıyla korunur.
+
+## ADR-007: Native SwiftUI Visual Workflow DAG Engine (Phase 5)
+- **Tarih:** 2026-12-25
+- **Durum:** Kabul edildi ve doğrulandı
+- **Karar:** WebView tabanlı node editörü yerine saf native SwiftUI `Canvas` kullanılacak. Grafik kenarları zorunlu DAG olarak doğrulanır (keyfi döngüler `CYCLE_DETECTED` ile reddedilir); tekrarlar yalnızca `bounded_retry` (`<= 3`) ile sınırlıdır. Mevcut v5 `workflow_definitions` geriye uyumluluğu korunur.

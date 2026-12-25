@@ -205,7 +205,7 @@ public struct ContentView: View {
         case .agents:
             AgentStudioView(vm: vm)
         case .workflows:
-            WorkflowsView(vm: vm)
+            VisualWorkflowStudioView(vm: vm)
         case .quality:
             QualityLabView(vm: vm)
         case .models:

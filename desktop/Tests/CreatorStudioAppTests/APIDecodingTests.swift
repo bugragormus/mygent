@@ -94,6 +94,30 @@ final class APIDecodingTests: XCTestCase {
         XCTAssertEqual(AppAppearance.allCases.count, 3)
     }
 
+    func testDecodePhase5GraphWorkflowAndNodeParams() throws {
+        let json = """
+        {
+          "id": "tpl-text-to-image",
+          "project_id": null,
+          "name": "Text-to-Image",
+          "description": "Direct",
+          "version": 1,
+          "status": "published",
+          "is_template": true,
+          "graph": {
+            "nodes": [
+              {"id": "n1", "type": "image_generation", "label": "Gen", "position": {"x": 100, "y": 120}, "params": {"steps": 9, "model_id": "z-image-turbo-q4"}}
+            ],
+            "edges": []
+          }
+        }
+        """.data(using: .utf8)!
+        let wf = try JSONDecoder().decode(GraphWorkflowDTO.self, from: json)
+        XCTAssertEqual(wf.id, "tpl-text-to-image")
+        XCTAssertEqual(wf.graph.nodes[0].params["steps"], "9")
+        XCTAssertEqual(wf.graph.nodes[0].params["model_id"], "z-image-turbo-q4")
+    }
+
     func testLoopbackURLGuardRejectsRemoteHost() async {
         do {
             _ = try APIClient(baseURLString: "https://example.com", token: "x")

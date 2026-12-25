@@ -1,7 +1,7 @@
 # Status — Local AI Creator Studio
 
 Son güncelleme: 2026-12-25  
-Aktif milestone: **Phase 4 (P4.0–P4.5) — TAMAMLANDI** (Phase 5 için kullanıcı onayı bekleniyor)
+Aktif milestone: **Phase 5 (P5.0–P5.6) — TAMAMLANDI** (Phase 6 için kullanıcı onayı bekleniyor; Phase 4.1 etkileşimli görsel onay bekliyor)
 
 ## Cihaz ve Ortam Özeti
 | Bileşen | Değer | Durum |
@@ -123,6 +123,13 @@ Aktif milestone: **Phase 4 (P4.0–P4.5) — TAMAMLANDI** (Phase 5 için kullan�
 - [x] **PASS** — P4.5: backend **`34 passed, 1 skipped`**, Swift **`4 passed`**, release `.app` paketi (**`7.46 s`**).
 - [ ] **NOT RUN** — Etkileşimli GUI oturumunda 11 ekran Dark/Light ekran görüntüsü & VoiceOver testi ([SCREENSHOT_INDEX.md](phase4/SCREENSHOT_INDEX.md)).
 - Raporlar: [IMPLEMENTATION_REPORT.md](phase4/IMPLEMENTATION_REPORT.md)
+
+### Phase 5 — Visual Workflow Studio (P5.0–P5.6)
+- [x] **PASS** — P5.0 mimari denetim (`b0a1b84`), `workflow_definitions` v5 geriye uyumluluğu korundu.
+- [x] **PASS** — P5.1–P5.3 (`05330d9`): 14 node'luk katalog, DAG validator (tip kontrolü + Kahn döngü tespiti), SQLite v6 (`graph_workflows`, `graph_runs`), `GraphExecutor`, koşullu dallanma (`skipped`), 5 şablon, REST API.
+- [x] **PASS** — P5.4–P5.5: Saf native SwiftUI `Canvas` editörü (`VisualWorkflowStudioView.swift` — WebView yok), pan/zoom/fit/snap/minimap/undo-redo/inspector/publish/duplicate/export JSON.
+- [x] **PASS** — P5.6: Backend **`39 passed, 1 skipped`**, Swift **`5 passed`**, release `.app` (**`10.11 s`**), 3 gerçek grafik şablonu donanımda **PASS** (`1m 44s`).
+- Raporlar: [IMPLEMENTATION_REPORT.md](phase5/IMPLEMENTATION_REPORT.md) · [REAL_WORKFLOW_RESULTS.md](phase5/REAL_WORKFLOW_RESULTS.md)
 
 ### M6 — Distribution & Polish
 - [x] **PASS** — Asenkron `POST /workflows/run` (`202 Accepted`) + canlı SSE `/events` istemcisi.

@@ -30,6 +30,9 @@ public final class StudioViewModel: ObservableObject {
     @Published public var hubResults: [HubSearchItem] = []
     @Published public var modelDownloads: [ModelDownloadRecord] = []
     @Published public var workflowDefinitions: [WorkflowDefinitionRecord] = []
+    @Published public var graphCatalog: [NodeTypeSpecDTO] = []
+    @Published public var graphWorkflows: [GraphWorkflowDTO] = []
+    @Published public var graphRuns: [GraphRunDTO] = []
     @Published public var characterVersions: [String: [CharacterVersionRecord]] = [:]
     @Published public var projectAssignments: [String: ProjectAssignmentsRecord] = [:]
     @Published public var projectAssets: [String: [AssetRecord]] = [:]
@@ -84,6 +87,9 @@ public final class StudioViewModel: ObservableObject {
             async let statusTask = client.listModelsWithStatus()
             async let downloadsTask = client.listModelDownloads()
             async let wfDefsTask = client.listWorkflowDefinitions()
+            async let catTask = client.getGraphCatalog()
+            async let graphsTask = client.listGraphs()
+            async let graphRunsTask = client.listGraphRuns()
 
             self.systemInfo = info
             self.models = try await modelsTask
@@ -96,6 +102,9 @@ public final class StudioViewModel: ObservableObject {
             self.modelStatuses = try await statusTask
             self.modelDownloads = try await downloadsTask
             self.workflowDefinitions = try await wfDefsTask
+            self.graphCatalog = try await catTask
+            self.graphWorkflows = try await graphsTask
+            self.graphRuns = try await graphRunsTask
             self.isConnected = true
             self.statusMessage = "Connected (v\(info.version), \(info.workerMode), agents: \(info.agentMode ?? "unknown"))"
             startEventStreamIfNeeded()
@@ -440,6 +449,60 @@ public final class StudioViewModel: ObservableObject {
         } catch { errorMessage = error.localizedDescription }
     }
 
+    public func saveGraphWorkflow(id: String, name: String, graph: GraphPayloadDTO) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let updated = try await client.updateGraph(id: id, name: name, graph: graph)
+            if let i = graphWorkflows.firstIndex(where: { $0.id == id }) { graphWorkflows[i] = updated }
+            statusMessage = "Saved graph draft \(updated.name)"
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func duplicateGraphWorkflow(_ id: String) async -> GraphWorkflowDTO? {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let clone = try await client.duplicateGraph(id: id)
+            graphWorkflows.insert(clone, at: 0)
+            statusMessage = "Duplicated workflow \(clone.name)"
+            return clone
+        } catch { errorMessage = error.localizedDescription; return nil }
+    }
+
+    public func publishGraphWorkflow(_ id: String) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let pub = try await client.publishGraph(id: id)
+            if let i = graphWorkflows.firstIndex(where: { $0.id == id }) { graphWorkflows[i] = pub }
+            statusMessage = "Published immutable v\(pub.version)"
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func validateGraphWorkflow(_ id: String) async -> GraphValidationDTO? {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            return try await client.validateGraph(id: id)
+        } catch { errorMessage = error.localizedDescription; return nil }
+    }
+
+    public func runGraphWorkflow(_ id: String) async -> GraphRunDTO? {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let run = try await client.runGraph(id: id)
+            graphRuns.insert(run, at: 0)
+            statusMessage = "Started graph run \(run.id.prefix(8))"
+            return run
+        } catch { errorMessage = error.localizedDescription; return nil }
+    }
+
+    public func cancelGraphRun(_ id: String) async -> GraphRunDTO? {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let run = try await client.cancelGraphRun(id: id)
+            if let i = graphRuns.firstIndex(where: { $0.id == id }) { graphRuns[i] = run }
+            return run
+        } catch { errorMessage = error.localizedDescription; return nil }
+    }
+
     public func updateAgent(id: String, name: String, description: String, systemPrompt: String, modelID: String, maxRetries: Int, executionBudgetS: Int, enabled: Bool) async {
         do {
             let client = try APIClient(baseURLString: serverURL, token: sessionToken)
@@ -534,6 +597,14 @@ public final class StudioViewModel: ObservableObject {
                     workflows[idx] = wf
                 } else {
                     workflows.insert(wf, at: 0)
+                }
+            }
+        case "graph_run_completed":
+            if let run = try? decoder.decode(GraphRunDTO.self, from: data) {
+                if let idx = graphRuns.firstIndex(where: { $0.id == run.id }) {
+                    graphRuns[idx] = run
+                } else {
+                    graphRuns.insert(run, at: 0)
                 }
             }
         default:
