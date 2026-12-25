@@ -179,3 +179,37 @@ class ModelDownloadManager:
             target=_worker, name=f"dl-{model.id[:12]}", daemon=True
         ).start()
         return dl
+
+    def cancel_download(self, download_id: str) -> ModelDownloadJob | None:
+        dl = self.repo.get_model_download(download_id)
+        if not dl:
+            return None
+        with self._lock:
+            evt = self._active.get(dl.model_id)
+            if evt is not None:
+                evt.set()
+        if dl.status in {ModelDownloadStatus.QUEUED, ModelDownloadStatus.DOWNLOADING, ModelDownloadStatus.VERIFYING}:
+            updated = self.repo.update_model_download(
+                download_id,
+                status=ModelDownloadStatus.CANCELLED,
+                error_code="CANCELLED",
+                error_message="Download cancelled by user.",
+            )
+            if updated:
+                self._emit(updated)
+            return updated
+        return dl
+
+    def resume_download(self, download_id: str) -> ModelDownloadJob | None:
+        dl = self.repo.get_model_download(download_id)
+        if not dl:
+            return None
+        if dl.status not in {ModelDownloadStatus.FAILED, ModelDownloadStatus.CANCELLED}:
+            raise DownloadAdmissionError(
+                "INVALID_STATE",
+                f"Download in status '{dl.status.value}' cannot be resumed.",
+            )
+        model = self.repo.get_model(dl.model_id)
+        if not model:
+            raise DownloadAdmissionError("MODEL_NOT_FOUND", f"Model '{dl.model_id}' not found.")
+        return self.start_download(model)

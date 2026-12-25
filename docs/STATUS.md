@@ -1,7 +1,7 @@
 # Status — Local AI Creator Studio
 
 Son güncelleme: 2026-12-25  
-Aktif milestone: **Phase 2 — P0/P1 Remediation** (tamamlandı ve doğrulandı; sonraki faz için kullanıcı onayı bekleniyor)
+Aktif milestone: **Phase 3 / M3.1 — Model Hub 2.0** (tamamlandı; M3.2 ve/veya büyük model indirme onayı bekleniyor)
 
 ## Cihaz ve Ortam Özeti
 | Bileşen | Değer | Durum |
@@ -73,6 +73,22 @@ Aktif milestone: **Phase 2 — P0/P1 Remediation** (tamamlandı ve doğrulandı;
 - [x] **PASS** — Python `22 passed, 1 skipped` (`2.42 s`) + Swift `3 passed` (`0.008 s`).
 - [x] **PASS** — Gerçek backend API mixed-model soak testi (`78.63 s`, `pinned_local: true`, swap delta `-16.0 MB`, termal uyarı yok).
 - Raporlar: [docs/phase2/](phase2/IMPLEMENTATION_REPORT.md)
+
+### Phase 3 / M3.1 — Model Hub 2.0
+- [x] **PASS** — Model Adapter SDK v1.0 (`backend/src/studio/adapters/sdk.py`) + capability/architecture discovery.
+- [x] **PASS** — Hugging Face discovery & search (`backend/src/studio/hub/discovery.py`) + uyumluluk sınıflandırması (`installed`/`supported`/`experimental`/`unsupported`/`unverified`).
+- [x] **PASS** — API: `GET /hub/adapters`, `GET /hub/search`, `GET /models/status`, `POST /models/downloads/{id}/cancel`, `POST /models/downloads/{id}/resume`.
+- [x] **PASS** — Canlı upstream araştırması: `ChatR-Omni-Image-2.1-Uncensored-MLX-4bit` (`9.91 GB`, `license:other`), `PhotoAgent-UGC-Reward-7B-GGUF` (`Q4_K_M` `4.36 GB` + `mmproj-q8_0` `0.80 GB`, `license:mit`, `llama.cpp` eksik), `SeedVR2 3B` (`mflux-upscale-seedvr2` CLI mevcut).
+- [x] **PASS** — `uv run pytest -v`: **`26 passed, 1 skipped, 0 failed in 3.40s`** (önbellekteki `qwen3-4b-4bit` SHA-256 doğrulaması dahil).
+- [ ] **NOT RUN** — Yeni büyük model indirmeleri (kullanıcı onayı bekleniyor).
+
+### Phase 3 / M3.2–M3.7
+- M3.2 — Agent Studio: **NOT RUN**
+- M3.3 — Intelligent Quality & Revision Engine: **NOT RUN**
+- M3.4 — Character Engine 2.0: **NOT RUN**
+- M3.5 — Project Management & Workflow Foundation: **NOT RUN**
+- M3.6 — Native App Infrastructure: **NOT RUN**
+- M3.7 — Sustained 30-min Validation: **NOT RUN**
 
 ### M6 — Distribution & Polish
 - [x] **PASS** — Asenkron `POST /workflows/run` (`202 Accepted`) + canlı SSE `/events` istemcisi.

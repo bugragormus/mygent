@@ -22,7 +22,10 @@ from studio.adapters.base import ImageAdapter
 from studio.adapters.mflux import MfluxAdapter
 from studio.adapters.mlx_agents import MlxLmPlanner, MlxVlmReviewer
 from studio.adapters.mock import MockAdapter
+from studio.adapters.routing import resolve_cached_snapshot
+from studio.adapters.sdk import ADAPTER_SDK_VERSION, build_default_adapter_registry
 from studio.agents.roles import PlannerProtocol, ReviewerProtocol
+from studio.hub.discovery import search_huggingface_models
 from studio.config import Settings
 from studio.domain.models import (
     Approval,
@@ -119,6 +122,7 @@ def create_app(
     )
     workflow_lock = threading.Lock()
     active_workflow_cancel: dict[str, threading.Event] = {}
+    adapter_registry = build_default_adapter_registry()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -188,6 +192,64 @@ def create_app(
     @app.get("/models", dependencies=[Depends(require_auth)])
     def list_models() -> list[dict[str, Any]]:
         return [m.model_dump(mode="json") for m in repo.list_models()]
+
+    @app.get("/models/status", dependencies=[Depends(require_auth)])
+    def list_models_with_status() -> list[dict[str, Any]]:
+        results = []
+        for m in repo.list_models():
+            cached = resolve_cached_snapshot(m.repo, m.revision) is not None
+            compat, adapter_id = adapter_registry.classify_model(m, is_locally_cached=cached)
+            row = m.model_dump(mode="json")
+            row["locally_cached"] = cached
+            row["compatibility_status"] = compat.value
+            row["adapter_id"] = adapter_id
+            row["executable"] = compat.value in {"installed", "supported"}
+            results.append(row)
+        return results
+
+    @app.get("/hub/adapters", dependencies=[Depends(require_auth)])
+    def list_hub_adapters(capability: str | None = None) -> dict[str, Any]:
+        descs = (
+            adapter_registry.find_for_capability(capability)
+            if capability
+            else adapter_registry.list_descriptors()
+        )
+        return {
+            "sdk_version": ADAPTER_SDK_VERSION,
+            "adapters": [d.to_dict() for d in descs],
+        }
+
+    @app.get("/hub/search", dependencies=[Depends(require_auth)])
+    def hub_search(q: str = Query(min_length=1, max_length=120), limit: int = 15) -> dict[str, Any]:
+        try:
+            items = search_huggingface_models(q, adapter_registry, limit=limit)
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "HUB_UNAVAILABLE", "message": str(exc)},
+            ) from exc
+        return {"query": q, "results": items}
+
+    @app.post("/models/downloads/{download_id}/cancel", dependencies=[Depends(require_auth)])
+    def cancel_model_download(download_id: str) -> dict[str, Any]:
+        dl = download_manager.cancel_download(download_id)
+        if not dl:
+            raise HTTPException(status_code=404, detail="Download not found")
+        return dl.model_dump(mode="json")
+
+    @app.post("/models/downloads/{download_id}/resume", dependencies=[Depends(require_auth)], status_code=202)
+    def resume_model_download(download_id: str) -> dict[str, Any]:
+        try:
+            dl = download_manager.resume_download(download_id)
+        except DownloadAdmissionError as exc:
+            http_status = 507 if exc.code == "DISK_FULL" else (409 if exc.code in {"DOWNLOAD_ACTIVE", "INVALID_STATE"} else 400)
+            raise HTTPException(
+                status_code=http_status,
+                detail={"code": exc.code, "message": exc.message},
+            ) from exc
+        if not dl:
+            raise HTTPException(status_code=404, detail="Download not found")
+        return dl.model_dump(mode="json")
 
     @app.post("/models/download", dependencies=[Depends(require_auth)], status_code=202)
     def download_model(body: ModelDownloadRequest) -> dict[str, Any]:
