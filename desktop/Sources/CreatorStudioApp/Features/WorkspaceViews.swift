@@ -257,7 +257,7 @@ public struct SettingsWorkspaceView: View {
     @ObservedObject var backend: BackendManager
     @Binding var appearanceRaw: String
     @Binding var languageRaw: String
-    @State private var repoRoot: String = "/Users/bugragormus/Desktop/business/mygent"
+    @AppStorage("mygent.backendRepoRoot") private var repoRoot: String = ""
 
     public init(
         vm: StudioViewModel,

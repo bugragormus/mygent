@@ -25,11 +25,13 @@ cat > "${CONTENTS_DIR}/Info.plist" <<'EOF'
   <key>CFBundleIdentifier</key>
   <string>local.creatorstudio.app</string>
   <key>CFBundleName</key>
-  <string>Local AI Creator Studio</string>
+  <string>MyGent</string>
+  <key>CFBundleDisplayName</key>
+  <string>MyGent — Local AI Creator Studio</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.1.0</string>
+  <string>1.0.0-rc1</string>
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>LSMinimumSystemVersion</key>

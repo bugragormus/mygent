@@ -10,8 +10,15 @@ public final class BackendManager: ObservableObject {
 
     public func startIfNeeded(repoRoot: String, token: String, agentMode: String = "mlx", port: Int = 8765) {
         guard process == nil else { return }
-        let uvPath = "/opt/homebrew/bin/uv"
-        guard FileManager.default.isExecutableFile(atPath: uvPath) else { return }
+        let candidates = [
+            "/opt/homebrew/bin/uv",
+            "/usr/local/bin/uv",
+            "\(NSHomeDirectory())/.local/bin/uv",
+        ]
+        guard let uvPath = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            return
+        }
+        guard !repoRoot.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let backendDir = URL(fileURLWithPath: repoRoot).appendingPathComponent("backend")
         guard FileManager.default.fileExists(atPath: backendDir.appendingPathComponent("pyproject.toml").path) else { return }
 
