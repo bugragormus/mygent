@@ -55,3 +55,16 @@ Script: [benchmark_zimage.py](../scripts/benchmark_zimage.py) (`--mlx-cache-limi
 - Sonuç: **`35 / 35` succeeded, `0` failed** · cancel checks: **`7 / 7` passed**
 - Bellek: boş `%74 → %70` (en düşük `%70`) · swap `3975.38 MB → 3871.38 MB` (**`-104.0 MB` delta**)
 - Termal (`pmset -g therm`): **termal / performans / CPU güç uyarısı yok**
+
+
+## Phase 5.1 — Real Graph & Partial 60m Soak Measurements (2026-12-25)
+- **Real 3-template graph validation (`scripts/phase5_real_graphs.py`, Apple M4 Pro 24 GB):**
+  - `tpl-image-edit`: `36.90 s` (`succeeded`, `n2`: `21.4s`, `n4` FLUX.2: `15.1s`, `Output asset 6b865c53`)
+  - `tpl-multi-agent-campaign`: `34.38 s` (`awaiting_human_approval`, `n2` Qwen3: `3.5s`, `n3` Z-Image: `21.4s`, `n4` Qwen2.5-VL: `9.1s`)
+  - `tpl-quality-retry`: `29.33 s` (`succeeded`, `n2` Z-Image: `21.0s`, `n3` Qwen2.5-VL: `8.0s`, `n5`: `skipped`, `Output asset b402194a`)
+- **Partial 60m soak (`docs/verification/evidence/phase51_soak_60m.json`, stopped at user request after 3 cycles):**
+  - `3/3` cycles succeeded, `7/7` operations succeeded, `0` failed, `1/1` cancel check passed (`0.003 s`)
+  - Memory free: `62% → 63% → 64% → 63%`
+  - Swap: `3584.38 MB → 3584.38 MB` (delta `0.00 MB`)
+  - Disk free: `84.21 GB → 84.21 GB`
+  - Thermal warnings: none

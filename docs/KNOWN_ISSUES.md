@@ -1,18 +1,21 @@
-# Known Issues — MyGent (Reconciled at P4.0)
+# Known Issues — MyGent (Reconciled at Phase 5.1)
 
-Last reconciled: **2026-12-25** (against commit `db448d2`)
+Last reconciled: **2026-12-25** (against commit `f0fb064`)
 
-## Resolved in Phase 2 & Phase 3 (Removed from Open List)
+## Resolved in Phase 2–5.1 (Removed from Open List)
 - ~~Global scheduler overlap~~ — Fixed via `Scheduler.acquire_heavy_slot()` (`200aaff`).
 - ~~Model-to-CLI routing bug~~ — Fixed via `ARCHITECTURE_ROUTES` (`200aaff`).
 - ~~LLM-based prompt revision (`M3.3`)~~ — Implemented in `MlxLmPlanner.revise_prompt()` (`398784c`).
 - ~~Character reference images in VLM review (`M3.4`)~~ — Wired via `reference_image_paths` (`8260dfb`).
 - ~~Project, AgentConfig & WorkflowDefinition backend CRUD (`M3.2`, `M3.5`)~~ — Implemented (`e046ef1`, `633e8a0`).
 - ~~KeychainStore, BackendManager, targeted SSE patching (`M3.6`)~~ — Implemented (`ce36b00`).
+- ~~`GET /projects/{id}/assignments` endpoint~~ — Verified implemented (`200 OK`).
+- ~~`tpl-quality-retry` output payload mismatch (`Output asset {'id': '`)~~ — Fixed in `f0fb064` (`Output asset b402194a`).
+- ~~Missing native JSON import (`NSOpenPanel`) & Paste controls in `VisualWorkflowStudioView`~~ — Added in `f0fb064`.
 
 ## Open Issues (Active)
-1. **Project Assignments Read Endpoint (`P4.4`):** `POST /projects/{id}/assignments` exists, but `GET /projects/{id}/assignments` is not yet exposed.
-2. **SwiftUI Remaining Polish:** `Workflows` create JSON editor deferred to Phase 5; interactive Dark/Light/TR/EN screenshots and VoiceOver walkthrough require a macOS GUI session with Screen Recording/Accessibility permissions.
+1. **Interactive GUI / Screen Recording Verification (`BLOCKED`):** `screencapture -x` fails with `could not create image from display` in the non-interactive shell environment; manual Dark/Light/TR/EN 11-workspace inspection and VoiceOver walkthrough remain pending.
+2. **60-Minute Sustained Stability Benchmark (`DEFERRED`):** Stopped cleanly after `3/3` passing cycles at user request (`docs/verification/evidence/phase51_soak_60m.json`).
 3. **Unverified / Deferred Large Models:**
    - `VisualInference/ChatR-Omni-Image-2.1-Uncensored-MLX-4bit` (`9.91 GB`, `license:other`, SHA `2f02ad87...`): `experimental`, `research-only`, commercial export blocked.
    - `prithivMLmods/PhotoAgent-UGC-Reward-7B-GGUF` (`5.16 GB` Q4+mmproj, `license:mit`, SHA `d62a7a64...`): requires `llama.cpp` (not installed).

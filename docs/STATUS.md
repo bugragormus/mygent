@@ -159,3 +159,13 @@ M2 kabul kriterleri karşılandı (**9/9 test PASS**, gerçek `MfluxAdapter` uç
 - `mlx-lm` (planlama / prompt revision) ve `mlx-vlm` (görsel değerlendirme) aday modellerinin boyut/lisans kontrolü ve indirme onayı
 - Deterministik state graph (`plan → validate → generate → evaluate → retry (max 2) / human approval`)
 - Bir brief'ten en az 3 farklı shot üretimi ve gerçek VLM değerlendirmesi + provenance.
+
+
+## Phase 5.1 — Final Verification & Stabilization (2026-12-25)
+- **Overall Gate:** **CONDITIONAL** (awaiting approval before Phase 6)
+- **V1 Fix (`f0fb064`):** Fixed `tpl-quality-retry` typed `asset_id` contract (`Output asset b402194a`), added native JSON import (`NSOpenPanel`) & Paste controls to `VisualWorkflowStudioView.swift`.
+- **Tests:** Backend `43 passed, 1 skipped, 1 warning in 5.32s` · Swift `5 passed, 0 failed in 0.010s` · Release `.app` packaged (`10.27s`).
+- **Real Graph Run (`scripts/phase5_real_graphs.py`):** `tpl-image-edit` `succeeded` (`36.90s`), `tpl-multi-agent-campaign` `awaiting_human_approval` (`34.38s`), `tpl-quality-retry` `succeeded` (`29.33s`, `n5: skipped`, `Output asset b402194a`).
+- **V5 (Interactive GUI):** `BLOCKED` (`screencapture -x` TCC denied).
+- **V7 (60m Soak):** `DEFERRED` — stopped cleanly after `3/3` passing cycles (`7/7` ops, `1/1` cancel `0.003s`, `0.00 MB` swap delta) at user request.
+- **Reports:** `docs/verification/`.

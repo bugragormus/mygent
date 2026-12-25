@@ -39,3 +39,9 @@
 - **Tarih:** 2026-12-25
 - **Durum:** Kabul edildi ve doğrulandı
 - **Karar:** WebView tabanlı node editörü yerine saf native SwiftUI `Canvas` kullanılacak. Grafik kenarları zorunlu DAG olarak doğrulanır (keyfi döngüler `CYCLE_DETECTED` ile reddedilir); tekrarlar yalnızca `bounded_retry` (`<= 3`) ile sınırlıdır. Mevcut v5 `workflow_definitions` geriye uyumluluğu korunur.
+
+
+## Phase 5.1 Decisions (2026-12-25)
+- **Conditional `tpl-quality-retry` contract:** Added optional `image: PortType.IMAGE` input to `conditional` node so the `true` branch forwards a typed `asset_id` (validated against SQLite by `asset_output`) rather than the upstream `review` dict.
+- **Template re-seeding:** `GraphsStore.seed_templates()` uses `INSERT OR REPLACE` strictly for `is_template = 1` rows so existing databases automatically pick up fixed built-in template contracts without touching user workflows.
+- **Honest gate classification:** Phase 5.1 is marked **`CONDITIONAL`** (not `COMPLETE`) because V5 Screen Recording TCC remains `BLOCKED` and V7 60-minute soak was stopped early at user request (`DEFERRED`).
