@@ -1,0 +1,99 @@
+{
+  "phase": "6.4A",
+  "audit_date": "2026-12-25",
+  "baseline_commit": "470fb6f05091078613aeb3cd003bc874d8c27723",
+  "hardware": {
+    "disk_free_gib": 61.0,
+    "min_disk_reserve_gib": 30.0,
+    "swap_used_mb": 4107.19,
+    "swap_total_mb": 5120.0
+  },
+  "weights_downloaded": false,
+  "runtimes_modified": false,
+  "candidates": [
+    {
+      "id": "qwen3-8b-4bit",
+      "repo": "mlx-community/Qwen3-8B-4bit",
+      "revision": "545dc4251c05440727734bcd94334791f6ab0192",
+      "category": "llm",
+      "runtime": "mlx-lm (existing)",
+      "alignment": "Standard",
+      "license": "apache-2.0",
+      "commercial_status": "ALLOWED",
+      "total_bytes": 4623784971,
+      "total_gib": 4.306,
+      "remaining_disk_after_gib": 56.69,
+      "shortlist": "A_RECOMMENDED_PRODUCTION"
+    },
+    {
+      "id": "z-image-turbo-q6",
+      "repo": "mflux-community/z-image-turbo-mflux-q6",
+      "revision": "d7afd5957de989f71b51108a70cb764ad2c2166c",
+      "category": "image",
+      "runtime": "mflux (existing)",
+      "alignment": "Standard",
+      "license": "apache-2.0",
+      "commercial_status": "ALLOWED",
+      "total_bytes": 8447546725,
+      "total_gib": 7.867,
+      "remaining_disk_after_gib": 53.13,
+      "shortlist": "B_OPTIONAL_PRODUCTION"
+    },
+    {
+      "id": "chatr-omni-2.1-mlx-4bit",
+      "repo": "VisualInference/ChatR-Omni-Image-2.1-Uncensored-MLX-4bit",
+      "revision": "2f02ad877d551717c1e203d62e386ccf58ea6c2e",
+      "category": "image",
+      "runtime": "mflux (qwen_image_21 alias present; unverified)",
+      "alignment": "Uncensored — Upstream Declared",
+      "license": "other",
+      "commercial_status": "RESEARCH_ONLY",
+      "total_bytes": 10639732228,
+      "total_gib": 9.909,
+      "remaining_disk_after_gib": 51.09,
+      "shortlist": "C_EXPERIMENTAL_RESEARCH_ONLY"
+    },
+    {
+      "id": "flux2-klein-9b-q4",
+      "repo": "mflux-community/flux2-klein-9b-mflux-q4",
+      "revision": "fcbc7528d6b4193cca919390a2a8b5b59e601f65",
+      "category": "image",
+      "runtime": "mflux (existing)",
+      "alignment": "Standard",
+      "license": "other",
+      "commercial_status": "RESEARCH_ONLY",
+      "total_bytes": 9541196072,
+      "total_gib": 8.886,
+      "remaining_disk_after_gib": 52.11,
+      "shortlist": "REJECTED_FOR_COMMERCIAL_NOW"
+    },
+    {
+      "id": "gemma-3-4b-it-4bit",
+      "repo": "mlx-community/gemma-3-4b-it-4bit",
+      "revision": "93724907d4ed1745d2fe50baadf3b0b01a65abf2",
+      "category": "llm",
+      "runtime": "mlx-lm (existing)",
+      "alignment": "Standard",
+      "license": "gemma",
+      "commercial_status": "RESTRICTED",
+      "total_bytes": 3439897526,
+      "total_gib": 3.204,
+      "remaining_disk_after_gib": 57.8,
+      "shortlist": "REJECTED_FOR_NOW"
+    },
+    {
+      "id": "mistral-7b-instruct-v03-4bit",
+      "repo": "mlx-community/Mistral-7B-Instruct-v0.3-4bit",
+      "revision": "a4b8f870474b0eb527f466a03fbc187830d271f5",
+      "category": "llm",
+      "runtime": "mlx-lm (existing)",
+      "alignment": "Standard",
+      "license": "apache-2.0",
+      "commercial_status": "ALLOWED",
+      "total_bytes": 4080222853,
+      "total_gib": 3.8,
+      "remaining_disk_after_gib": 57.2,
+      "shortlist": "REJECTED_SUPERSEDED_BY_QWEN3_8B"
+    }
+  ]
+}
