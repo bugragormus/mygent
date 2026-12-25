@@ -19,6 +19,9 @@ public struct VisualWorkflowStudioView: View {
     @State private var dragStartPan: CGSize = .zero
     @State private var zoom: CGFloat = 1.0
     @State private var snapToGrid: Bool = true
+    @State private var marqueeMode: Bool = false
+    @State private var marqueeStart: CGPoint?
+    @State private var marqueeCurrent: CGPoint?
     @State private var nodeSearch: String = ""
     @State private var pendingConnectFrom: (nodeID: String, port: String)?
     @State private var validationResult: GraphValidationDTO?
@@ -155,6 +158,20 @@ public struct VisualWorkflowStudioView: View {
                             gridLayer
                             edgesLayer
                             nodesLayer
+                            if let s = marqueeStart, let c = marqueeCurrent {
+                                let rect = CGRect(
+                                    x: min(s.x, c.x),
+                                    y: min(s.y, c.y),
+                                    width: abs(c.x - s.x),
+                                    height: abs(c.y - s.y)
+                                )
+                                Rectangle()
+                                    .fill(theme.accent.opacity(0.14))
+                                    .overlay(Rectangle().stroke(theme.accent, style: StrokeStyle(lineWidth: 1, dash: [5, 3])))
+                                    .frame(width: rect.width, height: rect.height)
+                                    .position(x: rect.midX, y: rect.midY)
+                                    .allowsHitTesting(false)
+                            }
                         }
                         .scaleEffect(zoom, anchor: .topLeading)
                         .offset(pan)
@@ -163,9 +180,39 @@ public struct VisualWorkflowStudioView: View {
                         .gesture(
                             DragGesture()
                                 .onChanged { val in
-                                    pan = CGSize(width: dragStartPan.width + val.translation.width, height: dragStartPan.height + val.translation.height)
+                                    if marqueeMode {
+                                        let start = CGPoint(
+                                            x: (val.startLocation.x - pan.width) / max(zoom, 0.2),
+                                            y: (val.startLocation.y - pan.height) / max(zoom, 0.2)
+                                        )
+                                        let cur = CGPoint(
+                                            x: (val.location.x - pan.width) / max(zoom, 0.2),
+                                            y: (val.location.y - pan.height) / max(zoom, 0.2)
+                                        )
+                                        marqueeStart = start
+                                        marqueeCurrent = cur
+                                    } else {
+                                        pan = CGSize(width: dragStartPan.width + val.translation.width, height: dragStartPan.height + val.translation.height)
+                                    }
                                 }
-                                .onEnded { _ in dragStartPan = pan }
+                                .onEnded { _ in
+                                    if marqueeMode, let s = marqueeStart, let c = marqueeCurrent {
+                                        let rect = CGRect(
+                                            x: min(s.x, c.x),
+                                            y: min(s.y, c.y),
+                                            width: abs(c.x - s.x),
+                                            height: abs(c.y - s.y)
+                                        )
+                                        selectedNodeIDs = Set(draftGraph.nodes.compactMap { n in
+                                            let nRect = CGRect(x: n.position.x, y: n.position.y, width: nodeWidth, height: 76)
+                                            return rect.intersects(nRect) ? n.id : nil
+                                        })
+                                        marqueeStart = nil
+                                        marqueeCurrent = nil
+                                    } else {
+                                        dragStartPan = pan
+                                    }
+                                }
                         )
                         .onTapGesture {
                             selectedNodeIDs.removeAll()
@@ -196,6 +243,11 @@ public struct VisualWorkflowStudioView: View {
                                     importJSON()
                                 }
                                 .buttonStyle(.bordered)
+                                Button(marqueeMode ? AppStrings.t("Select: Marquee", tr: "Seçim: Çerçeve") : AppStrings.t("Select: Pan", tr: "Seçim: Kaydır")) {
+                                    marqueeMode.toggle()
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Toggle marquee selection mode")
                                 Button(AppStrings.t("Export JSON", tr: "JSON Dışa Aktar")) {
                                     exportJSON()
                                 }

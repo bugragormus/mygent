@@ -169,3 +169,9 @@ M2 kabul kriterleri karşılandı (**9/9 test PASS**, gerçek `MfluxAdapter` uç
 - **V5 (Interactive GUI):** `BLOCKED` (`screencapture -x` TCC denied).
 - **V7 (60m Soak):** `DEFERRED` — stopped cleanly after `3/3` passing cycles (`7/7` ops, `1/1` cancel `0.003s`, `0.00 MB` swap delta) at user request.
 - **Reports:** `docs/verification/`.
+
+
+## Phase 6 (`P6.0–P6.1`) — Advanced Runtimes & Approval Gate (2026-12-25)
+- **Completed:** `P6.0` (marquee selection, failing quality-review branch + prompt revision + approval + persistence tests) & `P6.1` (`discover_local_runtimes()`, `GET /hub/runtimes`, live `llama-mtmd-cli 1.1.1` / `mflux-upscale-seedvr2` / `ffmpeg 9.1` / `espeak-ng 1.52.0` detection).
+- **Tests:** Backend `49 passed, 1 skipped, 1 warning` · Swift `5 passed, 0 failed in 0.012s`.
+- **Gate:** Stopped after `P6.0–P6.1` awaiting user approval for prioritized model downloads (`docs/phase6/DOWNLOAD_APPROVALS.md`).

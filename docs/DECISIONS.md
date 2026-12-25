@@ -45,3 +45,8 @@
 - **Conditional `tpl-quality-retry` contract:** Added optional `image: PortType.IMAGE` input to `conditional` node so the `true` branch forwards a typed `asset_id` (validated against SQLite by `asset_output`) rather than the upstream `review` dict.
 - **Template re-seeding:** `GraphsStore.seed_templates()` uses `INSERT OR REPLACE` strictly for `is_template = 1` rows so existing databases automatically pick up fixed built-in template contracts without touching user workflows.
 - **Honest gate classification:** Phase 5.1 is marked **`CONDITIONAL`** (not `COMPLETE`) because V5 Screen Recording TCC remains `BLOCKED` and V7 60-minute soak was stopped early at user request (`DEFERRED`).
+
+
+## Phase 6 Decisions (`P6.0–P6.1`, 2026-12-25)
+- **Live runtime probing over static flags:** `llama-cpp-reward` and `mflux-seedvr2-upscale` report `installed` dynamically via `_find_binary()` instead of hardcoded booleans, accurately reflecting locally installed `llama-mtmd-cli 1.1.1` and `mflux-upscale-seedvr2`.
+- **No speculative downloads or fake media nodes:** Video (`P6.5`), Audio (`P6.6`), Enhancement (`P6.3`), and Reward (`P6.2`) remain gated behind real downloaded models and explicit user approval.

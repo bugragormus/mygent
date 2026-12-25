@@ -29,3 +29,10 @@ Bu belge, yerel olarak kurulu veya model registry'de tanımlı tüm bileşenleri
 - Restricted CORS, `shell=False`, allowlist subprocess argümanları, `--trust-remote-code` varsayılan kapalı.
 - Path traversal koruması (`safe_resolve`) ve SHA-256 asset doğrulaması.
 - Tüm sentetik çıktılarda `synthetic_label=true` provenance alanı korunur.
+
+
+## Phase 6 Detected Local Runtimes (2026-12-25)
+- `llama.cpp` (`llama-cli`, `llama-mtmd-cli` `version 1.1.1 build 12977`) — MIT (installed via Homebrew)
+- `ffmpeg 9.1` — LGPL/GPL (installed via Homebrew)
+- `eSpeak NG 1.52.0` — GPL-3.0 (installed via Homebrew)
+- `mflux-upscale-seedvr2`, `mflux-lora-library`, `mflux-train` — Apache-2.0 (`mflux 0.25.0`)

@@ -41,7 +41,7 @@ def test_adapter_sdk_capability_discovery() -> None:
     reviews = reg.find_for_capability("character-consistency")
     assert [d.id for d in reviews] == ["mlx-vlm-reviewer"]
     reward = reg.find_for_architecture("photoagent-ugc-reward-7b-gguf")
-    assert reward is not None and reward.installed is False
+    assert reward is not None and isinstance(reward.installed, bool)
 
 
 def test_hf_entry_never_assumes_arbitrary_repo_is_executable() -> None:

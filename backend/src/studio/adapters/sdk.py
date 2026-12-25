@@ -2,12 +2,105 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 
 from studio.domain.models import ModelRecord, ValidationStatus
 
 ADAPTER_SDK_VERSION = "1.0"
+
+
+@dataclass(frozen=True)
+class RuntimeProbe:
+    """Live dependency and capability probe for a local inference runtime."""
+
+    id: str
+    binary: str
+    installed: bool
+    path: str | None
+    version: str | None
+    capabilities: tuple[str, ...] = field(default_factory=tuple)
+    supports_cancel: bool = True
+    default_timeout_s: int = 300
+    notes: str = ""
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "binary": self.binary,
+            "installed": self.installed,
+            "path": self.path,
+            "version": self.version,
+            "capabilities": list(self.capabilities),
+            "supports_cancel": self.supports_cancel,
+            "default_timeout_s": self.default_timeout_s,
+            "notes": self.notes,
+        }
+
+
+def _find_binary(name: str) -> str | None:
+    found = shutil.which(name)
+    if found:
+        return found
+    local_bin = Path.home() / ".local" / "bin" / name
+    if local_bin.exists():
+        return str(local_bin)
+    return None
+
+
+def _probe_version(binary_path: str | None, args: tuple[str, ...] = ("--version",)) -> str | None:
+    if not binary_path:
+        return None
+    try:
+        proc = subprocess.run(
+            [binary_path, *args],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        out = (proc.stdout or proc.stderr or "").strip().splitlines()
+        return out[0][:120] if out else None
+    except Exception:
+        return None
+
+
+def discover_local_runtimes() -> list[RuntimeProbe]:
+    """Probe installed local MLX, mflux, llama.cpp, enhancement, LoRA, and media runtimes."""
+    specs = (
+        ("mflux-z-image-turbo", "mflux-generate-z-image-turbo", ("text-to-image",), 240, "S3-DiT Z-Image Turbo CLI"),
+        ("mflux-flux2-edit", "mflux-generate-flux2-edit", ("image-edit", "text-to-image"), 240, "FLUX.2 Klein edit CLI"),
+        ("mflux-seedvr2", "mflux-upscale-seedvr2", ("upscale", "enhancement"), 360, "SeedVR2 upscaler CLI (model download required)"),
+        ("mflux-lora", "mflux-lora-library", ("lora-inference",), 120, "mflux LoRA adapter inspection/library CLI"),
+        ("mflux-train", "mflux-train", ("lora-training",), 1800, "mflux LoRA training CLI (approval required before training)"),
+        ("mlx-lm", "mlx_lm.generate", ("planning", "prompt-revision", "text-generation"), 120, "Apple MLX language model CLI"),
+        ("mlx-vlm", "mlx_vlm.generate", ("vision-review", "character-consistency"), 180, "Apple MLX vision-language CLI"),
+        ("llama-cpp", "llama-cli", ("text-generation", "gguf"), 180, "llama.cpp GGUF CLI"),
+        ("llama-cpp-mtmd", "llama-mtmd-cli", ("reward-scoring", "vision-review", "gguf"), 180, "llama.cpp multimodal CLI (PhotoAgent-UGC-Reward ready)"),
+        ("ffmpeg", "ffmpeg", ("media-transcode", "video-assembly", "audio-processing"), 180, "FFmpeg local media pipeline"),
+        ("espeak-ng", "espeak-ng", ("tts-basic",), 60, "eSpeak NG lightweight local TTS"),
+    )
+    probes: list[RuntimeProbe] = []
+    for rid, binary, caps, timeout_s, notes in specs:
+        path = _find_binary(binary)
+        version = _probe_version(path, ("-version",) if binary == "ffmpeg" else ("--version",)) if path else None
+        probes.append(
+            RuntimeProbe(
+                id=rid,
+                binary=binary,
+                installed=path is not None,
+                path=path,
+                version=version,
+                capabilities=caps,
+                supports_cancel=True,
+                default_timeout_s=timeout_s,
+                notes=notes,
+            )
+        )
+    return probes
 
 
 class CompatibilityStatus(str, Enum):
@@ -145,6 +238,7 @@ def build_default_adapter_registry() -> AdapterRegistry:
             notes="Verified on Apple M4 Pro 24 GB via mlx_vlm.generate.",
         )
     )
+    llama_mtmd_installed = _find_binary("llama-mtmd-cli") is not None
     reg.register(
         AdapterDescriptor(
             id="llama-cpp-reward",
@@ -152,9 +246,30 @@ def build_default_adapter_registry() -> AdapterRegistry:
             supported_architectures=("photoagent-ugc-reward-7b-gguf",),
             capabilities=("reward-scoring",),
             supports_cancel=True,
-            supports_reference_images=False,
-            installed=False,
-            notes="Requires llama-mtmd-cli (not installed). Deferred pending approval.",
+            supports_reference_images=True,
+            installed=llama_mtmd_installed,
+            notes=(
+                "llama-mtmd-cli detected locally; GGUF + mmproj download pending user approval."
+                if llama_mtmd_installed
+                else "Requires llama-mtmd-cli (not installed)."
+            ),
+        )
+    )
+    seedvr2_installed = _find_binary("mflux-upscale-seedvr2") is not None
+    reg.register(
+        AdapterDescriptor(
+            id="mflux-seedvr2-upscale",
+            runtime="mflux",
+            supported_architectures=("seedvr2-3b",),
+            capabilities=("upscale", "enhancement"),
+            supports_cancel=True,
+            supports_reference_images=True,
+            installed=seedvr2_installed,
+            notes=(
+                "mflux-upscale-seedvr2 CLI detected locally; model weights pending user approval."
+                if seedvr2_installed
+                else "Requires mflux-upscale-seedvr2 CLI."
+            ),
         )
     )
     return reg

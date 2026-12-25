@@ -23,7 +23,11 @@ from studio.adapters.mflux import MfluxAdapter
 from studio.adapters.mlx_agents import MlxLmPlanner, MlxVlmReviewer
 from studio.adapters.mock import MockAdapter
 from studio.adapters.routing import resolve_cached_snapshot
-from studio.adapters.sdk import ADAPTER_SDK_VERSION, build_default_adapter_registry
+from studio.adapters.sdk import (
+    ADAPTER_SDK_VERSION,
+    build_default_adapter_registry,
+    discover_local_runtimes,
+)
 from studio.agents.roles import PlannerProtocol, ReviewerProtocol
 from studio.agents.runtime import AgentRuntimeService
 from studio.hub.discovery import search_huggingface_models
@@ -323,6 +327,16 @@ def create_app(
         return {
             "sdk_version": ADAPTER_SDK_VERSION,
             "adapters": [d.to_dict() for d in descs],
+        }
+
+    @app.get("/hub/runtimes", dependencies=[Depends(require_auth)])
+    def list_hub_runtimes() -> dict[str, Any]:
+        probes = discover_local_runtimes()
+        return {
+            "sdk_version": ADAPTER_SDK_VERSION,
+            "free_disk_gb": round(free_disk_gb(settings.data_dir), 2),
+            "memory_free_pct": _memory_free_pct(),
+            "runtimes": [p.to_dict() for p in probes],
         }
 
     @app.get("/hub/search", dependencies=[Depends(require_auth)])
