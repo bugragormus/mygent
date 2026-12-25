@@ -9,7 +9,7 @@ Aktif milestone: **M5 — Hardening** (tamamlandı; M0–M5 tamam, M6 dağıtım
 | Cihaz | MacBook Pro (`Mac16,7`) · Apple M4 Pro (14 core: 10P/4E) | OK |
 | Bellek | 24 GB unified memory (macOS ile ortak) | OK |
 | İşletim sistemi | macOS 27.2.1 (`arm64`, Build `26B131`) | OK |
-| Boş disk | 85 Gi / 460 Gi (M0 başlangıcı: 95 Gi) | OK |
+| Boş disk | 81 Gi / 460 Gi (M0 başlangıcı: 95 Gi) | OK |
 | Xcode / Swift | Xcode 27.3 (`27C47`) · Swift 6.4.4 | OK |
 | Git | `2.54.0` (`git init` tamamlandı) | OK |
 | Homebrew | `7.0.21` | OK |
@@ -67,7 +67,7 @@ Aktif milestone: **M5 — Hardening** (tamamlandı; M0–M5 tamam, M6 dağıtım
 ### M6 — Distribution & Polish
 - [x] **PASS** — Asenkron `POST /workflows/run` (`202 Accepted`) + canlı SSE `/events` istemcisi.
 - [x] **PASS** — Library thumbnail grid + Inspector paneli (metadata, VLM reviews, export, approve, delete).
-- [x] **PASS** — `FLUX.2 Klein 4B Q4` (`4.30 GB`, Apache-2.0, `sha=794cd159...`) edit adapter ve UI entegrasyonu (model indirmesi kullanıcı onayı bekliyor).
+- [x] **PASS** — `FLUX.2 Klein 4B Q4` (`4.30 GB`, Apache-2.0, `sha=794cd159...`) edit adapter, UI ve gerçek smoke testi (`33.57 s`, `5.68 GB peak MLX`, `0` swaps).
 - [x] **PASS** — Release `.app` paketleyici ([scripts/package_app.sh](../scripts/package_app.sh)) → `dist/Local AI Creator Studio.app` (1.8 MB, ad-hoc imzalı).
 - [ ] **NOT RUN** — Apple Developer ID signing/notarization & Python runtime bundling.
 

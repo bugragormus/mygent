@@ -70,9 +70,10 @@ def default_model_registry() -> list[ModelRecord]:
             capabilities=["text-to-image", "image-edit"],
             quantization="q4",
             disk_bytes=int(4.30 * 1024**3),
+            measured_peak_memory_mb=5816.3,
             license="Apache-2.0",
             commercial_status=CommercialStatus.ALLOWED,
-            validation_status=ValidationStatus.UNVERIFIED,
+            validation_status=ValidationStatus.VALIDATED,
         ),
         ModelRecord(
             id="chatr-omni-2.1-mlx-4bit",

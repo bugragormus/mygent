@@ -32,3 +32,11 @@ Script: [benchmark_zimage.py](../scripts/benchmark_zimage.py) (`--mlx-cache-limi
 - Konfigürasyon: `10 × 512×512`, `steps=9`, `seed=100..109` (`z-image-turbo-q4`)
 - Sonuç: **10/10 succeeded, 0 failed** · toplam **`218.35 s`** (ortalama **`21.84 s`** / görsel)
 - Bellek kararlılığı: boş bellek `%53 → %55` (en düşük `%51`), swap `2514.0 MB → 2490.0 MB` (**`-24.0 MB` delta**)
+
+## Image-Edit Smoke Test (FLUX.2 Klein 4B Q4)
+- Model: `mflux-community/flux2-klein-4b-mflux-q4` (`sha=794cd159538149ad9830848508c31f0ea7088e58`, Apache-2.0, **4.30 GB**)
+- Komut: `mflux-generate-flux2-edit` (`512×512`, `steps=4`, `seed=42`, `--mlx-cache-limit-gb 12`)
+- Kaynak: `outputs/benchmarks/bench_1024x1024_run1.png` → Çıktı: `outputs/benchmarks/flux2_edit_smoke.png`
+- Prompt: *"Warm golden sunset light streaming through the window, cozy autumn atmosphere, remove the smartphone from the table"*
+- Sonuç: **PASS** · üretim **`33.57 s`** *(indirme dahil toplam `71.33 s`)* · **Peak MLX: `5.68 GB`** · Peak RSS: `2.66 GB` · **`0` swaps**
+- Görsel doğrulama: Kupa ve masa korunarak telefon tamamen kaldırıldı, gün batımı ışığı ve sonbahar yaprakları eklendi.

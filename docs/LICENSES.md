@@ -18,7 +18,7 @@ Bu belge, yerel olarak kurulu veya model registry'de tanımlı tüm bileşenleri
 |---|---|---|---|---|---|
 | `z-image-turbo-q4` | `mflux-community/z-image-turbo-mflux-q4` (`f427e257...`) | **5.50 GB** | Apache-2.0 | `allowed` | PASS (M1/M2/M5) |
 | `z-image-turbo-q6` | `mflux-community/z-image-turbo-mflux-q6` (`d7afd595...`) | **7.87 GB** | Apache-2.0 | `allowed` | İndirilmedi |
-| `flux2-klein-4b-q4` | `mflux-community/flux2-klein-4b-mflux-q4` (`794cd159...`) | **4.30 GB** | Apache-2.0 | `allowed` | Registry/adapter hazır, indirilmedi |
+| `flux2-klein-4b-q4` | `mflux-community/flux2-klein-4b-mflux-q4` (`794cd159...`) | **4.30 GB** | Apache-2.0 | `allowed` | **PASS** (`33.57 s`, `5.68 GB peak MLX`) |
 | `qwen3-4b-4bit` | `mlx-community/Qwen3-4B-4bit` (`4dcb3d10...`) | **2.12 GB** | Apache-2.0 | `allowed` | PASS (M3) |
 | `qwen2.5-vl-7b-4bit` | `mlx-community/Qwen2.5-VL-7B-Instruct-4bit` (`fdcc572e...`) | **5.27 GB** | Apache-2.0 | `allowed` | PASS (M3) |
 | `chatr-omni-2.1-mlx-4bit` | `VisualInference/ChatR-Omni-Image-2.1-Uncensored-MLX-4bit` | ~10.6 GB | Doğrulanmadı | `unknown` (**research-only, commercial export HTTP 403**) | İndirilmedi |
