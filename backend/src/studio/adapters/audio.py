@@ -31,10 +31,20 @@ def _repo_root() -> Path:
 
 
 def default_audio_python() -> Path:
+    from studio.adapters.sdk import managed_home
+
+    managed = managed_home() / "audio-env" / ".venv" / "bin" / "python"
+    if managed.exists():
+        return managed
     return _repo_root() / "audio-env" / ".venv" / "bin" / "python"
 
 
 def default_audio_worker() -> Path:
+    from studio.adapters.sdk import managed_home
+
+    managed = managed_home() / "audio-env" / "worker.py"
+    if managed.exists():
+        return managed
     return _repo_root() / "audio-env" / "worker.py"
 
 

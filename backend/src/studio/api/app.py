@@ -1793,7 +1793,9 @@ def create_app(
         )
         if body.extra_instruction.strip():
             prompt += " " + body.extra_instruction.strip()
-        exe = shutil.which("mlx_vlm.generate") or str(Path.home() / ".local" / "bin" / "mlx_vlm.generate")
+        from studio.adapters.sdk import _find_binary
+
+        exe = _find_binary("mlx_vlm.generate") or str(Path.home() / ".local" / "bin" / "mlx_vlm.generate")
         cmd = [
             exe,
             "--model",

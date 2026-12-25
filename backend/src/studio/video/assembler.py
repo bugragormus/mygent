@@ -36,14 +36,18 @@ class VideoAssemblyCancelled(VideoAssemblyError):
 
 
 def _ffmpeg_bin() -> str:
-    p = shutil.which("ffmpeg")
+    from studio.adapters.sdk import _find_binary
+
+    p = _find_binary("ffmpeg")
     if not p:
         raise VideoAssemblyError("FFMPEG_MISSING", "ffmpeg executable not found.")
     return p
 
 
 def _ffprobe_bin() -> str:
-    p = shutil.which("ffprobe")
+    from studio.adapters.sdk import _find_binary
+
+    p = _find_binary("ffprobe")
     if not p:
         raise VideoAssemblyError("FFPROBE_MISSING", "ffprobe executable not found.")
     return p
@@ -180,7 +184,9 @@ def render_ken_burns_clip(
     tmp = out_path.with_suffix(".tmp.mp4")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     import os
-    preferred_enc = os.environ.get("MYGENT_VIDEO_ENCODER", "libx264")
+    import sys
+    default_enc = "h264_videotoolbox" if sys.platform == "darwin" else "libx264"
+    preferred_enc = os.environ.get("MYGENT_VIDEO_ENCODER", default_enc)
     enc_args = (
         ["-c:v", "h264_videotoolbox", "-b:v", "6M"]
         if preferred_enc == "h264_videotoolbox"

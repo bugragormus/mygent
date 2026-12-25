@@ -10,24 +10,40 @@ public final class BackendManager: ObservableObject {
 
     public func startIfNeeded(repoRoot: String, token: String, agentMode: String = "mlx", port: Int = 8765) {
         guard process == nil else { return }
-        let candidates = [
-            "/opt/homebrew/bin/uv",
-            "/usr/local/bin/uv",
-            "\(NSHomeDirectory())/.local/bin/uv",
-        ]
-        guard let uvPath = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-            return
-        }
-        guard !repoRoot.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        let backendDir = URL(fileURLWithPath: repoRoot).appendingPathComponent("backend")
-        guard FileManager.default.fileExists(atPath: backendDir.appendingPathComponent("pyproject.toml").path) else { return }
+        let mygentHome = ProcessInfo.processInfo.environment["MYGENT_HOME"]
+            ?? "\(NSHomeDirectory())/Library/Application Support/MyGent"
+        let managedBin = "\(mygentHome)/bin"
+        let managedBackend = URL(fileURLWithPath: "\(mygentHome)/backend")
+        let managedPython = managedBackend.appendingPathComponent(".venv/bin/python").path
 
         let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: uvPath)
-        proc.currentDirectoryURL = backendDir
-        proc.arguments = ["run", "python", "-m", "studio.api.main"]
+        if FileManager.default.isExecutableFile(atPath: managedPython),
+           FileManager.default.fileExists(atPath: managedBackend.appendingPathComponent("pyproject.toml").path) {
+            proc.executableURL = URL(fileURLWithPath: managedPython)
+            proc.currentDirectoryURL = managedBackend
+            proc.arguments = ["-m", "studio.api.main"]
+        } else {
+            let candidates = [
+                "\(managedBin)/uv",
+                "/opt/homebrew/bin/uv",
+                "/usr/local/bin/uv",
+                "\(NSHomeDirectory())/.local/bin/uv",
+            ]
+            guard let uvPath = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+                return
+            }
+            guard !repoRoot.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            let backendDir = URL(fileURLWithPath: repoRoot).appendingPathComponent("backend")
+            guard FileManager.default.fileExists(atPath: backendDir.appendingPathComponent("pyproject.toml").path) else { return }
+            proc.executableURL = URL(fileURLWithPath: uvPath)
+            proc.currentDirectoryURL = backendDir
+            proc.arguments = ["run", "python", "-m", "studio.api.main"]
+        }
 
         var env = ProcessInfo.processInfo.environment
+        let currentPath = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+        env["MYGENT_HOME"] = mygentHome
+        env["PATH"] = "\(managedBin):\(currentPath)"
         env["STUDIO_SESSION_TOKEN"] = token
         env["STUDIO_AGENT_MODE"] = agentMode
         env["STUDIO_PORT"] = String(port)

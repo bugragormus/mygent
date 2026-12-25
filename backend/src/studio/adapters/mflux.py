@@ -42,12 +42,11 @@ class MfluxAdapter:
     def _resolve_bin(self, name: str = "mflux-generate-z-image-turbo") -> str:
         if self._explicit_executable and name == "mflux-generate-z-image-turbo":
             return self._explicit_executable
-        found = shutil.which(name)
+        from studio.adapters.sdk import _find_binary
+
+        found = _find_binary(name)
         if found:
             return found
-        fallback = Path.home() / ".local" / "bin" / name
-        if fallback.exists():
-            return str(fallback)
         raise AdapterError(
             "RUNTIME_UNAVAILABLE",
             f"{name} executable not found.",

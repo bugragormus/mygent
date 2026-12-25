@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -41,12 +42,26 @@ class RuntimeProbe:
         }
 
 
+def managed_home() -> Path:
+    env_home = os.environ.get("MYGENT_HOME", "").strip()
+    if env_home:
+        return Path(env_home).expanduser()
+    return Path.home() / "Library" / "Application Support" / "MyGent"
+
+
+def managed_bin_dir() -> Path:
+    return managed_home() / "bin"
+
+
 def _find_binary(name: str) -> str | None:
+    managed = managed_bin_dir() / name
+    if managed.exists() and os.access(managed, os.X_OK):
+        return str(managed)
     found = shutil.which(name)
     if found:
         return found
     local_bin = Path.home() / ".local" / "bin" / name
-    if local_bin.exists():
+    if local_bin.exists() and os.access(local_bin, os.X_OK):
         return str(local_bin)
     return None
 

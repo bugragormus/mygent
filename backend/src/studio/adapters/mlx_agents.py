@@ -113,12 +113,11 @@ class MlxLmPlanner:
     def _resolve_bin(self) -> str:
         if self._explicit_exe:
             return self._explicit_exe
-        found = shutil.which("mlx_lm.generate")
+        from studio.adapters.sdk import _find_binary
+
+        found = _find_binary("mlx_lm.generate")
         if found:
             return found
-        fallback = Path.home() / ".local" / "bin" / "mlx_lm.generate"
-        if fallback.exists():
-            return str(fallback)
         raise FileNotFoundError("mlx_lm.generate not found")
 
     def plan(
@@ -289,12 +288,11 @@ class MlxVlmReviewer:
     def _resolve_bin(self) -> str:
         if self._explicit_exe:
             return self._explicit_exe
-        found = shutil.which("mlx_vlm.generate")
+        from studio.adapters.sdk import _find_binary
+
+        found = _find_binary("mlx_vlm.generate")
         if found:
             return found
-        fallback = Path.home() / ".local" / "bin" / "mlx_vlm.generate"
-        if fallback.exists():
-            return str(fallback)
         raise FileNotFoundError("mlx_vlm.generate not found")
 
     def evaluate(

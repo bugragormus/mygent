@@ -11,9 +11,11 @@ from typing import Any
 
 
 def _bin(name: str) -> str:
-    found = shutil.which(name)
+    from studio.adapters.sdk import _find_binary
+
+    found = _find_binary(name)
     if not found:
-        raise RuntimeError(f"Required audio tool '{name}' not found on PATH")
+        raise RuntimeError(f"Required audio tool '{name}' not found on PATH or MyGent managed bin")
     return found
 
 
