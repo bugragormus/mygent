@@ -1,7 +1,7 @@
 # Status — Local AI Creator Studio
 
 Son güncelleme: 2026-12-25  
-Aktif milestone: **M5 — Hardening** (tamamlandı; M0–M5 tamam, M6 dağıtım/imzalama Apple Developer kimliği gerektirir)
+Aktif milestone: **Phase 2 — P0/P1 Remediation** (tamamlandı ve doğrulandı; sonraki faz için kullanıcı onayı bekleniyor)
 
 ## Cihaz ve Ortam Özeti
 | Bileşen | Değer | Durum |
@@ -63,6 +63,16 @@ Aktif milestone: **M5 — Hardening** (tamamlandı; M0–M5 tamam, M6 dağıtım
 - [x] **PASS** — Tüm 10 asset için SHA-256 ve pozitif byte boyutu doğrulandı.
 - [x] **PASS** — Lisans ve provenance envanteri oluşturuldu ([docs/LICENSES.md](LICENSES.md)).
 - [x] **PASS** — Güvenlik testleri (`127.0.0.1` loopback, auth 401, commercial export 403, path traversal, `shell=False`, `--trust-remote-code` kapalı).
+
+### Phase 2 — P0/P1 Remediation
+- [x] **PASS** — Mimari bazlı model yönlendirme & kısıtlamalar (`UNSUPPORTED_ARCHITECTURE`, `CONSTRAINT_EXCEEDED`).
+- [x] **PASS** — Global tek kaynak kilidi (`Scheduler.acquire_heavy_slot`) ve iptal edilebilir `mlx-lm`/`mlx-vlm` subprocess'leri.
+- [x] **PASS** — `GET /assets/{id}/export?mode=internal|commercial` ile ticari export politikası (`403 COMMERCIAL_EXPORT_BLOCKED`).
+- [x] **PASS** — `workflow_runs` restart recovery (`interrupted`) + `cancelled` terminal durum koruması + `409 WORKFLOW_BUSY`.
+- [x] **PASS** — Aktif tüm modeller registry'de (`qwen3-4b-4bit`, `qwen2.5-vl-7b-4bit` eklendi) + revision-pinned `POST /models/download` ve SHA-256 checksum.
+- [x] **PASS** — Python `22 passed, 1 skipped` (`2.42 s`) + Swift `3 passed` (`0.008 s`).
+- [x] **PASS** — Gerçek backend API mixed-model soak testi (`78.63 s`, `pinned_local: true`, swap delta `-16.0 MB`, termal uyarı yok).
+- Raporlar: [docs/phase2/](phase2/IMPLEMENTATION_REPORT.md)
 
 ### M6 — Distribution & Polish
 - [x] **PASS** — Asenkron `POST /workflows/run` (`202 Accepted`) + canlı SSE `/events` istemcisi.

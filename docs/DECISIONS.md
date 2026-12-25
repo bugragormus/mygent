@@ -26,6 +26,11 @@
 
 ## ADR-005: Tek Ağır Inference Worker
 - **Tarih:** 2026-12-25
-- **Durum:** Kabul edildi (Master Guide)
+- **Durum:** Kabul edildi ve tüm runtime'lara genişletildi (Phase 2)
 - **Bağlam:** 24 GB unified memory OS ile paylaşılıyor.
-- **Karar:** Aynı anda yalnızca tek ağır inference worker çalışacak; iş bitince gerekirse subprocess sonlandırılarak bellek gerçekten geri kazanılacak.
+- **Karar:** `Scheduler.acquire_heavy_slot()` global kilidi `MfluxAdapter`, `MlxLmPlanner` ve `MlxVlmReviewer` arasında paylaşılacak; aynı anda hiçbir iki ağır MLX subprocess üst üste çalışmayacak.
+
+## ADR-006: Açık Mimari Yönlendirme ve Export Politikası (Phase 2)
+- **Tarih:** 2026-12-25
+- **Durum:** Kabul edildi ve doğrulandı
+- **Karar:** `MfluxAdapter` her `ModelRecord.architecture` değerini açık CLI'a yönlendirir; doğrulanmamış mimariler (`chatr-omni-2.1-mlx-4bit`) açık `UNSUPPORTED_ARCHITECTURE` hatası döndürür. Ticari export yalnızca `GET /assets/{id}/export?mode=commercial` üzerinden `commercial_status == allowed` olduğunda açılır; dahili önizleme (`GET /assets/{id}/file`) ve `mode=internal` lisans header'larıyla korunur.

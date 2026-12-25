@@ -40,3 +40,10 @@ Script: [benchmark_zimage.py](../scripts/benchmark_zimage.py) (`--mlx-cache-limi
 - Prompt: *"Warm golden sunset light streaming through the window, cozy autumn atmosphere, remove the smartphone from the table"*
 - Sonuç: **PASS** · üretim **`33.57 s`** *(indirme dahil toplam `71.33 s`)* · **Peak MLX: `5.68 GB`** · Peak RSS: `2.66 GB` · **`0` swaps**
 - Görsel doğrulama: Kupa ve masa korunarak telefon tamamen kaldırıldı, gün batımı ışığı ve sonbahar yaprakları eklendi.
+
+## Phase 2 — Mixed-Model Real API Soak Test
+- Script: [phase2_mixed_soak.py](../scripts/phase2_mixed_soak.py) · Rapor: [RESOURCE_BENCHMARKS.md](phase2/RESOURCE_BENCHMARKS.md)
+- Kapsam: `Qwen3-4B-4bit` plan → `Z-Image Turbo Q4` ×2 → `Qwen2.5-VL-7B-Instruct-4bit` ×2 → `FLUX.2 Klein 4B Q4` edit (tümü tek global kilit altında backend API üzerinden)
+- Toplam süre: **`78.63 s`** (Kampanya **`63.37 s`**, FLUX.2 edit **`15.18 s`**)
+- Peak MLX: Z-Image **`4311.0 MB`**, FLUX.2 edit **`3840.0 MB`**
+- Bellek: boş `%71 → %68` · swap delta **`-16.0 MB`** · termal uyarı: **yok**
