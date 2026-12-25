@@ -15,6 +15,8 @@ from studio.domain.models import (
     CommercialStatus,
     Job,
     JobStatus,
+    ModelDownloadJob,
+    ModelDownloadStatus,
     ModelRecord,
     Review,
     ReviewVerdict,
@@ -71,6 +73,34 @@ def default_model_registry() -> list[ModelRecord]:
             quantization="q4",
             disk_bytes=int(4.30 * 1024**3),
             measured_peak_memory_mb=5816.3,
+            license="Apache-2.0",
+            commercial_status=CommercialStatus.ALLOWED,
+            validation_status=ValidationStatus.VALIDATED,
+        ),
+        ModelRecord(
+            id="qwen3-4b-4bit",
+            repo="mlx-community/Qwen3-4B-4bit",
+            revision="4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+            runtime="mlx-lm",
+            architecture="qwen3-4b-instruct",
+            capabilities=["planning"],
+            quantization="q4",
+            disk_bytes=int(2.12 * 1024**3),
+            measured_peak_memory_mb=2613.2,
+            license="Apache-2.0",
+            commercial_status=CommercialStatus.ALLOWED,
+            validation_status=ValidationStatus.VALIDATED,
+        ),
+        ModelRecord(
+            id="qwen2.5-vl-7b-4bit",
+            repo="mlx-community/Qwen2.5-VL-7B-Instruct-4bit",
+            revision="fdcc572e8b05ba9daeaf71be8c9e4267c826ff9b",
+            runtime="mlx-vlm",
+            architecture="qwen2.5-vl-7b",
+            capabilities=["vision-review"],
+            quantization="q4",
+            disk_bytes=int(5.27 * 1024**3),
+            measured_peak_memory_mb=5400.0,
             license="Apache-2.0",
             commercial_status=CommercialStatus.ALLOWED,
             validation_status=ValidationStatus.VALIDATED,
@@ -317,9 +347,10 @@ class Repository:
             return self._row_to_job(row) if row else None
 
     def recover_interrupted_jobs(self) -> int:
-        """Mark jobs left in RUNNING state across restarts as INTERRUPTED."""
+        """Mark jobs and workflow_runs left in RUNNING/PLANNED state across restarts as INTERRUPTED."""
+        now = _now_iso()
         with self._lock, self.conn:
-            cur = self.conn.execute(
+            cur_jobs = self.conn.execute(
                 """
                 UPDATE jobs
                 SET status = ?, error_code = 'RESTART_INTERRUPTED',
@@ -327,9 +358,147 @@ class Repository:
                     updated_at = ?
                 WHERE status = ?
                 """,
-                (JobStatus.INTERRUPTED.value, _now_iso(), JobStatus.RUNNING.value),
+                (JobStatus.INTERRUPTED.value, now, JobStatus.RUNNING.value),
             )
-            return cur.rowcount
+            cur_wf = self.conn.execute(
+                """
+                UPDATE workflow_runs
+                SET status = 'interrupted', updated_at = ?
+                WHERE status IN ('running', 'planned')
+                """,
+                (now,),
+            )
+            return cur_jobs.rowcount + cur_wf.rowcount
+
+    def update_model_integrity(
+        self,
+        model_id: str,
+        *,
+        local_path: str | None,
+        checksum: str | None,
+    ) -> ModelRecord | None:
+        with self._lock, self.conn:
+            self.conn.execute(
+                """
+                UPDATE models
+                SET local_path = COALESCE(?, local_path),
+                    checksum = COALESCE(?, checksum),
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (local_path, checksum, _now_iso(), model_id),
+            )
+            row = self.conn.execute(
+                "SELECT * FROM models WHERE id = ?", (model_id,)
+            ).fetchone()
+            return self._row_to_model(row) if row else None
+
+    def _row_to_download(self, row: sqlite3.Row) -> ModelDownloadJob:
+        return ModelDownloadJob(
+            id=row["id"],
+            model_id=row["model_id"],
+            repo=row["repo"],
+            revision=row["revision"],
+            status=ModelDownloadStatus(row["status"]),
+            progress=row["progress"],
+            bytes_downloaded=row["bytes_downloaded"],
+            total_bytes=row["total_bytes"],
+            checksum=row["checksum"],
+            local_path=row["local_path"],
+            error_code=row["error_code"],
+            error_message=row["error_message"],
+            created_at=datetime.fromisoformat(row["created_at"]),
+            updated_at=datetime.fromisoformat(row["updated_at"]),
+        )
+
+    def create_model_download(self, dl: ModelDownloadJob) -> ModelDownloadJob:
+        with self._lock, self.conn:
+            self.conn.execute(
+                """
+                INSERT INTO model_downloads (
+                    id, model_id, repo, revision, status, progress,
+                    bytes_downloaded, total_bytes, checksum, local_path,
+                    error_code, error_message, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    dl.id,
+                    dl.model_id,
+                    dl.repo,
+                    dl.revision,
+                    dl.status.value,
+                    dl.progress,
+                    dl.bytes_downloaded,
+                    dl.total_bytes,
+                    dl.checksum,
+                    dl.local_path,
+                    dl.error_code,
+                    dl.error_message,
+                    _iso(dl.created_at),
+                    _iso(dl.updated_at),
+                ),
+            )
+            return dl
+
+    def update_model_download(
+        self,
+        download_id: str,
+        *,
+        status: ModelDownloadStatus,
+        progress: float | None = None,
+        bytes_downloaded: int | None = None,
+        total_bytes: int | None = None,
+        checksum: str | None = None,
+        local_path: str | None = None,
+        error_code: str | None = None,
+        error_message: str | None = None,
+    ) -> ModelDownloadJob | None:
+        with self._lock, self.conn:
+            self.conn.execute(
+                """
+                UPDATE model_downloads
+                SET status = ?,
+                    progress = COALESCE(?, progress),
+                    bytes_downloaded = COALESCE(?, bytes_downloaded),
+                    total_bytes = COALESCE(?, total_bytes),
+                    checksum = COALESCE(?, checksum),
+                    local_path = COALESCE(?, local_path),
+                    error_code = ?,
+                    error_message = ?,
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    status.value,
+                    progress,
+                    bytes_downloaded,
+                    total_bytes,
+                    checksum,
+                    local_path,
+                    error_code,
+                    error_message,
+                    _now_iso(),
+                    download_id,
+                ),
+            )
+            row = self.conn.execute(
+                "SELECT * FROM model_downloads WHERE id = ?", (download_id,)
+            ).fetchone()
+            return self._row_to_download(row) if row else None
+
+    def get_model_download(self, download_id: str) -> ModelDownloadJob | None:
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT * FROM model_downloads WHERE id = ?", (download_id,)
+            ).fetchone()
+            return self._row_to_download(row) if row else None
+
+    def list_model_downloads(self, limit: int = 50) -> list[ModelDownloadJob]:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM model_downloads ORDER BY created_at DESC LIMIT ?", (limit,)
+            ).fetchall()
+            return [self._row_to_download(r) for r in rows]
 
     def resume_job(self, job_id: str) -> Job | None:
         with self._lock, self.conn:
@@ -572,7 +741,15 @@ class Repository:
     def update_workflow_run(
         self, run_id: str, *, status: str, retry_count: int
     ) -> WorkflowRun | None:
+        """Update workflow status, never allowing terminal 'cancelled' to revert."""
         with self._lock, self.conn:
+            row = self.conn.execute(
+                "SELECT * FROM workflow_runs WHERE id = ?", (run_id,)
+            ).fetchone()
+            if not row:
+                return None
+            if row["status"] == "cancelled" and status != "cancelled":
+                return self._row_to_workflow(row)
             self.conn.execute(
                 """
                 UPDATE workflow_runs
@@ -581,10 +758,10 @@ class Repository:
                 """,
                 (status, retry_count, _now_iso(), run_id),
             )
-            row = self.conn.execute(
+            updated = self.conn.execute(
                 "SELECT * FROM workflow_runs WHERE id = ?", (run_id,)
             ).fetchone()
-            return self._row_to_workflow(row) if row else None
+            return self._row_to_workflow(updated) if updated else None
 
     def create_review(self, review: Review) -> Review:
         with self._lock, self.conn:

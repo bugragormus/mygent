@@ -261,17 +261,17 @@ public final class StudioViewModel: ObservableObject {
         }
     }
 
-    public func exportAsset(_ asset: AssetRecord) async {
+    public func exportAsset(_ asset: AssetRecord, mode: String = "internal") async {
         errorMessage = nil
         do {
             let client = try APIClient(baseURLString: serverURL, token: sessionToken)
-            let data = try await client.fetchAssetBytes(assetID: asset.id)
+            let data = try await client.exportAssetBytes(assetID: asset.id, mode: mode)
             let panel = NSSavePanel()
-            panel.nameFieldStringValue = "studio_\(asset.id.prefix(8))_seed\(asset.seed).png"
+            panel.nameFieldStringValue = "studio_\(asset.id.prefix(8))_\(mode)_seed\(asset.seed).png"
             panel.allowedContentTypes = [.png]
             if panel.runModal() == .OK, let url = panel.url {
                 try data.write(to: url, options: .atomic)
-                statusMessage = "Exported PNG to \(url.lastPathComponent)"
+                statusMessage = "Exported (\(mode)) PNG to \(url.lastPathComponent)"
             }
         } catch {
             errorMessage = error.localizedDescription

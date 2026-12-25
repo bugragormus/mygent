@@ -1,4 +1,4 @@
-"""Subprocess-isolated MLX-LM planner and MLX-VLM reviewer adapters (shell=False)."""
+"""Cancellable subprocess-isolated MLX-LM planner and MLX-VLM reviewer adapters."""
 
 from __future__ import annotations
 
@@ -6,13 +6,20 @@ import json
 import re
 import shutil
 import subprocess
+import threading
+import time
 from pathlib import Path
+from typing import Callable
 
+from studio.adapters.base import AdapterCancelledError, AdapterError
+from studio.adapters.routing import get_route, resolve_cached_snapshot
 from studio.agents.roles import ProductionPlan, RuleBasedPlanner, ShotSpec
 from studio.domain.models import Asset, Character, Review, ReviewVerdict
 
 DEFAULT_PLANNER_MODEL = "mlx-community/Qwen3-4B-4bit"
+DEFAULT_PLANNER_REVISION = "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25"
 DEFAULT_REVIEWER_MODEL = "mlx-community/Qwen2.5-VL-7B-Instruct-4bit"
+DEFAULT_REVIEWER_REVISION = "fdcc572e8b05ba9daeaf71be8c9e4267c826ff9b"
 
 
 def _extract_json_block(text: str) -> str:
@@ -32,18 +39,75 @@ def _extract_json_block(text: str) -> str:
     return text.strip()
 
 
+def _terminate_process(proc: subprocess.Popen[str]) -> None:
+    if proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=5)
+
+
+def run_cancellable_cli(
+    cmd: list[str],
+    *,
+    timeout_s: int,
+    cancel_event: threading.Event | None = None,
+) -> tuple[str, str]:
+    """Run a CLI command with shell=False, active cancellation, and timeout."""
+    proc = subprocess.Popen(
+        cmd,
+        shell=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    deadline = time.monotonic() + timeout_s
+    try:
+        while proc.poll() is None:
+            if cancel_event and cancel_event.is_set():
+                _terminate_process(proc)
+                raise AdapterCancelledError("Subprocess cancelled by user")
+            if time.monotonic() > deadline:
+                _terminate_process(proc)
+                raise AdapterError("TIMEOUT", f"Subprocess exceeded {timeout_s}s.")
+            time.sleep(0.15)
+        stdout, stderr = proc.communicate(timeout=5)
+    except Exception:
+        _terminate_process(proc)
+        raise
+
+    if proc.returncode != 0:
+        raise AdapterError(
+            "WORKER_FAILED",
+            f"Command exited with code {proc.returncode}: {(stderr or stdout)[-600:]}",
+        )
+    return stdout or "", stderr or ""
+
+
+def _resolve_pinned_model(repo: str, revision: str) -> str:
+    snap = resolve_cached_snapshot(repo, revision)
+    return str(snap) if snap is not None else repo
+
+
 class MlxLmPlanner:
-    """Runs mlx_lm.generate in an isolated subprocess so memory is reclaimed on exit."""
+    """Runs mlx_lm.generate in an isolated, cancellable subprocess."""
 
     def __init__(
         self,
         model: str = DEFAULT_PLANNER_MODEL,
+        revision: str = DEFAULT_PLANNER_REVISION,
         executable: str | None = None,
         timeout_s: int = 120,
+        acquire_slot: Callable[[threading.Event | None], object] | None = None,
     ) -> None:
         self.model = model
+        self.revision = revision
         self._explicit_exe = executable
         self.timeout_s = timeout_s
+        self._acquire_slot = acquire_slot
         self._fallback = RuleBasedPlanner()
 
     def _resolve_bin(self) -> str:
@@ -67,6 +131,8 @@ class MlxLmPlanner:
         base_seed: int = 42,
         width: int = 512,
         height: int = 512,
+        default_steps: int | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> ProductionPlan:
         char_note = ""
         constraints = [
@@ -77,16 +143,22 @@ class MlxLmPlanner:
             char_note = f" Character context (fictional synthetic): {character.appearance}, {character.style}."
             constraints.append(f"Character profile: {character.name} (synthetic)")
 
+        steps = default_steps
+        if steps is None:
+            route = get_route("flux2-klein-4b" if "flux2" in model_id else "s3-dit-z-image-turbo")
+            steps = route.default_steps if route else 9
+
         user_prompt = (
             f"Return ONLY a JSON array of {shot_count} distinct photography shots for the brief: "
             f'"{brief}".{char_note} '
             "Avoid literal camera-device phrases like 'smartphone photo'. "
             "Each item must have keys: title, composition, lighting, prompt."
         )
+        model_ref = _resolve_pinned_model(self.model, self.revision)
         cmd = [
             self._resolve_bin(),
             "--model",
-            self.model,
+            model_ref,
             "--chat-template-config",
             '{"enable_thinking": false}',
             "--max-tokens",
@@ -96,18 +168,17 @@ class MlxLmPlanner:
             "--prompt",
             user_prompt,
         ]
-        proc = subprocess.run(
-            cmd,
-            shell=False,
-            capture_output=True,
-            text=True,
-            timeout=self.timeout_s,
-            check=False,
-        )
-        if proc.returncode != 0:
-            raise RuntimeError(f"mlx_lm.generate failed: {proc.stderr[-500:]}")
+        if self._acquire_slot is not None:
+            with self._acquire_slot(cancel_event):  # type: ignore[attr-defined]
+                stdout, _ = run_cancellable_cli(
+                    cmd, timeout_s=self.timeout_s, cancel_event=cancel_event
+                )
+        else:
+            stdout, _ = run_cancellable_cli(
+                cmd, timeout_s=self.timeout_s, cancel_event=cancel_event
+            )
 
-        raw_json = _extract_json_block(proc.stdout)
+        raw_json = _extract_json_block(stdout)
         parsed = json.loads(raw_json)
         if not isinstance(parsed, list) or not parsed:
             raise ValueError("Planner did not return a non-empty JSON array")
@@ -121,7 +192,7 @@ class MlxLmPlanner:
                 prompt=str(item["prompt"]),
                 width=width,
                 height=height,
-                steps=9,
+                steps=steps,
                 seed=base_seed + idx - 1,
             )
             for idx, item in enumerate(parsed[:shot_count], start=1)
@@ -139,19 +210,23 @@ class MlxLmPlanner:
 
 
 class MlxVlmReviewer:
-    """Runs mlx_vlm.generate in an isolated subprocess and validates strict JSON."""
+    """Runs mlx_vlm.generate in an isolated, cancellable subprocess."""
 
     def __init__(
         self,
         assets_dir: Path,
         model: str = DEFAULT_REVIEWER_MODEL,
+        revision: str = DEFAULT_REVIEWER_REVISION,
         executable: str | None = None,
         timeout_s: int = 180,
+        acquire_slot: Callable[[threading.Event | None], object] | None = None,
     ) -> None:
         self.assets_dir = assets_dir
         self.model = model
+        self.revision = revision
         self._explicit_exe = executable
         self.timeout_s = timeout_s
+        self._acquire_slot = acquire_slot
 
     def _resolve_bin(self) -> str:
         if self._explicit_exe:
@@ -171,20 +246,25 @@ class MlxVlmReviewer:
         asset: Asset,
         *,
         character: Character | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> Review:
         from studio.storage.assets import safe_resolve
 
         image_path = safe_resolve(self.assets_dir, asset.relative_path)
+        char_clause = ""
+        if character is not None:
+            char_clause = f' Expected synthetic character appearance: "{character.appearance}", style: "{character.style}".'
         prompt = (
             f'You are a photo QA reviewer. The brief was: "{brief}". '
-            f'Shot goal: "{shot.title}" ({shot.composition}, {shot.lighting}). '
+            f'Shot goal: "{shot.title}" ({shot.composition}, {shot.lighting}).{char_clause} '
             'Return ONLY a JSON object with keys: verdict ("pass" or "retry" or "manual"), '
             "issues (list of strings), evidence (list of strings), suggested_changes (list of strings)."
         )
+        model_ref = _resolve_pinned_model(self.model, self.revision)
         cmd = [
             self._resolve_bin(),
             "--model",
-            self.model,
+            model_ref,
             "--image",
             str(image_path),
             "--max-tokens",
@@ -194,18 +274,17 @@ class MlxVlmReviewer:
             "--prompt",
             prompt,
         ]
-        proc = subprocess.run(
-            cmd,
-            shell=False,
-            capture_output=True,
-            text=True,
-            timeout=self.timeout_s,
-            check=False,
-        )
-        if proc.returncode != 0:
-            raise RuntimeError(f"mlx_vlm.generate failed: {proc.stderr[-500:]}")
+        if self._acquire_slot is not None:
+            with self._acquire_slot(cancel_event):  # type: ignore[attr-defined]
+                stdout, _ = run_cancellable_cli(
+                    cmd, timeout_s=self.timeout_s, cancel_event=cancel_event
+                )
+        else:
+            stdout, _ = run_cancellable_cli(
+                cmd, timeout_s=self.timeout_s, cancel_event=cancel_event
+            )
 
-        data = json.loads(_extract_json_block(proc.stdout))
+        data = json.loads(_extract_json_block(stdout))
         verdict = ReviewVerdict(str(data.get("verdict", "manual")).lower())
         return Review(
             asset_id=asset.id,

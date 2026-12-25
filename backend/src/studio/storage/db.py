@@ -144,6 +144,29 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         """,
     ),
+    (
+        2,
+        """
+        CREATE TABLE IF NOT EXISTS model_downloads (
+            id TEXT PRIMARY KEY,
+            model_id TEXT NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+            repo TEXT NOT NULL,
+            revision TEXT NOT NULL,
+            status TEXT NOT NULL,
+            progress REAL NOT NULL DEFAULT 0.0,
+            bytes_downloaded INTEGER NOT NULL DEFAULT 0,
+            total_bytes INTEGER NOT NULL DEFAULT 0,
+            checksum TEXT,
+            local_path TEXT,
+            error_code TEXT,
+            error_message TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_model_downloads_model ON model_downloads(model_id, created_at);
+        """,
+    ),
 ]
 
 

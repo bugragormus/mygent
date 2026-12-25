@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import secrets
 import subprocess
 import threading
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
@@ -32,8 +33,11 @@ from studio.domain.models import (
 )
 from studio.scheduler.runner import AdmissionError, EventHub, Scheduler, free_disk_gb
 from studio.storage.assets import PathSecurityError, safe_resolve
+from studio.storage.downloads import DownloadAdmissionError, ModelDownloadManager
 from studio.storage.repository import Repository
 from studio.workflows.engine import WorkflowEngine, WorkflowRunRequest
+
+logger = logging.getLogger("studio.api")
 
 
 class ApproveRequest(BaseModel):
@@ -48,6 +52,10 @@ class CreateCharacterRequest(BaseModel):
     appearance: str = ""
     style: str = ""
     reference_asset_ids: list[str] = []
+
+
+class ModelDownloadRequest(BaseModel):
+    model_id: str
 
 
 def _memory_free_pct() -> int | None:
@@ -84,13 +92,30 @@ def create_app(
     repo = Repository(cfg.db_path)
     events = EventHub()
     chosen_adapter = adapter or _build_adapter(cfg)
-    chosen_planner = planner or (MlxLmPlanner() if cfg.agent_mode == "mlx" else None)
-    chosen_reviewer = reviewer or (
-        MlxVlmReviewer(assets_dir=cfg.assets_dir) if cfg.agent_mode == "mlx" else None
-    )
     scheduler = Scheduler(cfg, repo, chosen_adapter, events)
+    chosen_planner = planner or (
+        MlxLmPlanner(
+            acquire_slot=lambda evt: scheduler.acquire_heavy_slot(evt, owner="mlx-lm:planner")
+        )
+        if cfg.agent_mode == "mlx"
+        else None
+    )
+    chosen_reviewer = reviewer or (
+        MlxVlmReviewer(
+            assets_dir=cfg.assets_dir,
+            acquire_slot=lambda evt: scheduler.acquire_heavy_slot(evt, owner="mlx-vlm:reviewer")
+        )
+        if cfg.agent_mode == "mlx"
+        else None
+    )
     workflow_engine = WorkflowEngine(
         repo, scheduler, planner=chosen_planner, reviewer=chosen_reviewer
+    )
+    download_manager = ModelDownloadManager(
+        repo,
+        cfg.cache_dir,
+        safety_margin_gb=cfg.min_free_disk_gb,
+        on_event=events.publish,
     )
     workflow_lock = threading.Lock()
     active_workflow_cancel: dict[str, threading.Event] = {}
@@ -153,6 +178,7 @@ def create_app(
             "worker_mode": cfg.worker_mode,
             "agent_mode": cfg.agent_mode,
             "runtime_available": chosen_adapter.probe(),
+            "active_resource_owner": scheduler.active_owner,
             "capabilities": sorted(chosen_adapter.capabilities()),
             "free_disk_gb": round(free_disk_gb(cfg.assets_dir), 2),
             "min_free_disk_gb": cfg.min_free_disk_gb,
@@ -162,6 +188,36 @@ def create_app(
     @app.get("/models", dependencies=[Depends(require_auth)])
     def list_models() -> list[dict[str, Any]]:
         return [m.model_dump(mode="json") for m in repo.list_models()]
+
+    @app.post("/models/download", dependencies=[Depends(require_auth)], status_code=202)
+    def download_model(body: ModelDownloadRequest) -> dict[str, Any]:
+        model = repo.get_model(body.model_id)
+        if not model:
+            raise HTTPException(
+                status_code=404,
+                detail={"code": "MODEL_NOT_FOUND", "message": f"Model '{body.model_id}' not found."},
+            )
+        try:
+            dl = download_manager.start_download(model)
+        except DownloadAdmissionError as exc:
+            http_status = 507 if exc.code == "DISK_FULL" else (409 if exc.code == "DOWNLOAD_ACTIVE" else 400)
+            raise HTTPException(
+                status_code=http_status,
+                detail={"code": exc.code, "message": exc.message},
+            ) from exc
+        return dl.model_dump(mode="json")
+
+    @app.get("/models/downloads", dependencies=[Depends(require_auth)])
+    def list_model_downloads(limit: int = 50) -> list[dict[str, Any]]:
+        bounded = max(1, min(limit, 200))
+        return [d.model_dump(mode="json") for d in repo.list_model_downloads(bounded)]
+
+    @app.get("/models/downloads/{download_id}", dependencies=[Depends(require_auth)])
+    def get_model_download(download_id: str) -> dict[str, Any]:
+        dl = repo.get_model_download(download_id)
+        if not dl:
+            raise HTTPException(status_code=404, detail="Download not found")
+        return dl.model_dump(mode="json")
 
     @app.get("/jobs", dependencies=[Depends(require_auth)])
     def list_jobs(limit: int = 50) -> list[dict[str, Any]]:
@@ -227,7 +283,51 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if not path.exists():
             raise HTTPException(status_code=404, detail="Asset file missing on disk")
-        return FileResponse(path, media_type="image/png", filename=f"{asset.id}.png")
+        return FileResponse(
+            path,
+            media_type="image/png",
+            filename=f"{asset.id}.png",
+            headers={
+                "X-Commercial-Status": asset.commercial_status.value,
+                "X-Synthetic-Label": "true" if asset.synthetic_label else "false",
+            },
+        )
+
+    @app.get("/assets/{asset_id}/export", dependencies=[Depends(require_auth)])
+    def export_asset(
+        asset_id: str,
+        mode: Literal["internal", "commercial"] = Query(default="internal"),
+    ) -> FileResponse:
+        asset = repo.get_asset(asset_id)
+        if not asset:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        if mode == "commercial" and asset.commercial_status != CommercialStatus.ALLOWED:
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "code": "COMMERCIAL_EXPORT_BLOCKED",
+                    "message": (
+                        f"Asset commercial status is '{asset.commercial_status.value}'; "
+                        "commercial export is blocked."
+                    ),
+                },
+            )
+        try:
+            path = safe_resolve(cfg.assets_dir, asset.relative_path)
+        except PathSecurityError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not path.exists():
+            raise HTTPException(status_code=404, detail="Asset file missing on disk")
+        return FileResponse(
+            path,
+            media_type="image/png",
+            filename=f"{asset.id}_{mode}.png",
+            headers={
+                "X-Export-Mode": mode,
+                "X-Commercial-Status": asset.commercial_status.value,
+                "X-Synthetic-Label": "true" if asset.synthetic_label else "false",
+            },
+        )
 
     @app.post("/assets/{asset_id}/approve", dependencies=[Depends(require_auth)])
     def approve_asset(asset_id: str, body: ApproveRequest) -> dict[str, Any]:
@@ -292,8 +392,9 @@ def create_app(
             path = safe_resolve(cfg.assets_dir, deleted.relative_path)
             if path.exists():
                 path.unlink(missing_ok=True)
-        except PathSecurityError:
-            pass
+        except PathSecurityError as exc:
+            logger.warning("Refused deleting unsafe asset path for %s: %s", asset_id, exc)
+            events.publish("security_warning", {"asset_id": asset_id, "error": str(exc)})
         events.publish("asset_deleted", {"id": asset_id})
         return {"deleted": True, "id": asset_id}
 
@@ -328,7 +429,7 @@ def create_app(
         if not run:
             raise HTTPException(status_code=404, detail="Workflow run not found")
         with workflow_lock:
-            evt = active_workflow_cancel.get(run_id) or active_workflow_cancel.get("__pending__")
+            evt = active_workflow_cancel.get(run_id)
             if evt is not None:
                 evt.set()
         for j in repo.list_jobs(limit=200):

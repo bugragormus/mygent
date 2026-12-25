@@ -78,6 +78,22 @@ public actor APIClient {
         return data
     }
 
+    public func exportAssetBytes(assetID: String, mode: String) async throws -> Data {
+        var comps = URLComponents(url: baseURL.appendingPathComponent("/assets/\(assetID)/export"), resolvingAgainstBaseURL: false)!
+        comps.queryItems = [URLQueryItem(name: "mode", value: mode)]
+        guard let url = comps.url else {
+            throw APIError.invalidLoopbackURL
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        if !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let (data, response) = try await session.data(for: req)
+        try validate(response, data: data)
+        return data
+    }
+
     public func enqueueGeneration(_ body: GenerateRequestBody) async throws -> GenerateJobEnvelope {
         try await request("POST", path: "/jobs/generate", body: body)
     }
@@ -136,7 +152,14 @@ public actor APIClient {
     public func streamEvents(onEvent: @escaping @Sendable (String) -> Void) async throws {
         let req = makeRequest("GET", path: "/events", requiresAuth: true)
         let (bytes, response) = try await session.bytes(for: req)
-        try validate(response, data: Data())
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            var body = Data()
+            for try await b in bytes {
+                body.append(b)
+                if body.count >= 256 { break }
+            }
+            try validate(response, data: body)
+        }
         for try await line in bytes.lines {
             if line.hasPrefix("event:") {
                 let evt = line.dropFirst(6).trimmingCharacters(in: .whitespaces)

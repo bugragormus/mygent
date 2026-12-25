@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import inspect
 import threading
 import time
 from typing import Any
 
 from pydantic import BaseModel, Field
 
+from studio.adapters.base import AdapterCancelledError
 from studio.agents.roles import (
     ManualFallbackReviewer,
     PlannerProtocol,
@@ -37,6 +39,16 @@ class WorkflowRunRequest(BaseModel):
     base_seed: int = Field(default=42, ge=0)
     character_id: str | None = None
     project_id: str | None = None
+
+
+def _supports_kwarg(fn: Any, name: str) -> bool:
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    return name in sig.parameters or any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+    )
 
 
 class WorkflowEngine:
@@ -94,18 +106,39 @@ class WorkflowEngine:
                 "shots": [],
             }
 
-        plan: ProductionPlan = self.planner.plan(
-            req.brief,
-            model_id=req.model_id,
-            shot_count=req.shot_count,
-            character=character,
-            base_seed=req.base_seed,
-            width=req.width,
-            height=req.height,
-        )
+        plan_kwargs: dict[str, Any] = {
+            "model_id": req.model_id,
+            "shot_count": req.shot_count,
+            "character": character,
+            "base_seed": req.base_seed,
+            "width": req.width,
+            "height": req.height,
+        }
+        if _supports_kwarg(self.planner.plan, "cancel_event"):
+            plan_kwargs["cancel_event"] = cancel_event
+
+        try:
+            plan: ProductionPlan = self.planner.plan(req.brief, **plan_kwargs)
+        except AdapterCancelledError:
+            updated = self.repo.update_workflow_run(run.id, status="cancelled", retry_count=0)
+            return {
+                "workflow_run": (updated or run).model_dump(mode="json"),
+                "plan": {},
+                "shots": [],
+            }
+
+        if cancel_event and cancel_event.is_set():
+            updated = self.repo.update_workflow_run(run.id, status="cancelled", retry_count=0)
+            return {
+                "workflow_run": (updated or run).model_dump(mode="json"),
+                "plan": plan.model_dump(mode="json"),
+                "shots": [],
+            }
+
         self.repo.update_workflow_plan(run.id, plan.model_dump(mode="json"))
         if on_event:
-            on_event("workflow_updated", (self.repo.get_workflow_run(run.id) or run).model_dump(mode="json"))
+            current = self.repo.get_workflow_run(run.id) or run
+            on_event("workflow_updated", current.model_dump(mode="json"))
 
         shot_outcomes: list[dict[str, Any]] = []
         total_retries = 0
@@ -141,6 +174,10 @@ class WorkflowEngine:
                 job, _ = self.scheduler.enqueue_generation(gen_req)
                 finished = self._wait_for_job(job.id, cancel_event=cancel_event)
 
+                if cancel_event and cancel_event.is_set():
+                    final_status = "cancelled"
+                    break
+
                 if finished.status != JobStatus.SUCCEEDED or not finished.asset_id:
                     outcome["attempts"].append(
                         {
@@ -154,11 +191,26 @@ class WorkflowEngine:
                     break
 
                 asset = self.repo.get_asset(finished.asset_id)
-                assert asset is not None
-                try:
-                    review = self.reviewer.evaluate(
-                        req.brief, shot, asset, character=character
+                if asset is None:
+                    outcome["attempts"].append(
+                        {
+                            "attempt": attempt,
+                            "job_id": finished.id,
+                            "status": "failed",
+                            "error_code": "ASSET_MISSING",
+                        }
                     )
+                    outcome["verdict"] = ReviewVerdict.MANUAL.value
+                    break
+
+                try:
+                    eval_kwargs: dict[str, Any] = {"character": character}
+                    if _supports_kwarg(self.reviewer.evaluate, "cancel_event"):
+                        eval_kwargs["cancel_event"] = cancel_event
+                    review = self.reviewer.evaluate(req.brief, shot, asset, **eval_kwargs)
+                except AdapterCancelledError:
+                    final_status = "cancelled"
+                    break
                 except Exception as exc:
                     # Never auto-approve on reviewer failure.
                     review = Review(
@@ -188,10 +240,15 @@ class WorkflowEngine:
                     total_retries += 1
                     prompt = self.planner.revise_prompt(shot, review, attempt + 1)
                     continue
-                # Either PASS (still goes to human review), MANUAL, or retry cap hit.
                 break
 
             shot_outcomes.append(outcome)
+            if final_status == "cancelled":
+                break
+
+        # Final atomic check so cancelled workflows can never revert to awaiting_human_review.
+        if cancel_event and cancel_event.is_set():
+            final_status = "cancelled"
 
         updated = self.repo.update_workflow_run(
             run.id,

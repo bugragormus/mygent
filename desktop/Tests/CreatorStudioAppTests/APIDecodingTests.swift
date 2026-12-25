@@ -26,6 +26,41 @@ final class APIDecodingTests: XCTestCase {
         XCTAssertEqual(model.diskSizeGB, 5.5, accuracy: 0.05)
     }
 
+    func testDecodeSystemInfoAndWorkflowEnvelope() throws {
+        let sysJSON = """
+        {
+          "version": "0.1.0",
+          "worker_mode": "mflux",
+          "agent_mode": "mlx",
+          "runtime_available": true,
+          "capabilities": ["text-to-image", "image-edit"],
+          "free_disk_gb": 81.2,
+          "min_free_disk_gb": 5.0,
+          "memory_free_pct": 52
+        }
+        """.data(using: .utf8)!
+        let sys = try JSONDecoder().decode(SystemInfo.self, from: sysJSON)
+        XCTAssertEqual(sys.agentMode, "mlx")
+        XCTAssertEqual(sys.memoryFreePct, 52)
+
+        let wfJSON = """
+        {
+          "started": true,
+          "workflow_run": {
+            "id": "wf-1",
+            "brief": "Coffee mug",
+            "status": "running",
+            "retry_count": 0,
+            "max_retries": 2,
+            "created_at": "2026-12-25T00:00:00Z"
+          }
+        }
+        """.data(using: .utf8)!
+        let env = try JSONDecoder().decode(WorkflowRunEnvelope.self, from: wfJSON)
+        XCTAssertTrue(env.started)
+        XCTAssertEqual(env.workflowRun.status, "running")
+    }
+
     func testLoopbackURLGuardRejectsRemoteHost() async {
         do {
             _ = try APIClient(baseURLString: "https://example.com", token: "x")

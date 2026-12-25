@@ -436,21 +436,28 @@ public struct ContentView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
+                        if asset.commercialStatus != "allowed" {
+                            Text("Research-only / unknown license: commercial export is blocked (internal preview only).")
+                                .font(.caption2.bold())
+                                .foregroundStyle(.orange)
+                        }
+
                         HStack {
-                            Button("Export PNG") {
-                                Task { await vm.exportAsset(asset) }
+                            Button("Internal Export") {
+                                Task { await vm.exportAsset(asset, mode: "internal") }
+                            }
+                            .buttonStyle(.bordered)
+                            Button("Commercial Export") {
+                                Task { await vm.exportAsset(asset, mode: "commercial") }
                             }
                             .buttonStyle(.borderedProminent)
+                            .disabled(asset.commercialStatus != "allowed")
+                        }
+                        HStack {
                             Button("Approve") {
                                 Task { await vm.approveAsset(asset.id, commercialExport: false) }
                             }
                             .buttonStyle(.bordered)
-                        }
-                        HStack {
-                            Button("Commercial Export") {
-                                Task { await vm.approveAsset(asset.id, commercialExport: true) }
-                            }
-                            .disabled(asset.commercialStatus != "allowed")
                             Spacer()
                             Button("Delete", role: .destructive) {
                                 Task { await vm.deleteAsset(asset.id) }

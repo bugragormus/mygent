@@ -48,6 +48,32 @@ class ReviewVerdict(str, Enum):
     MANUAL = "manual"
 
 
+class ModelDownloadStatus(str, Enum):
+    QUEUED = "queued"
+    DOWNLOADING = "downloading"
+    VERIFYING = "verifying"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class ModelDownloadJob(BaseModel):
+    id: str = Field(default_factory=new_id)
+    model_id: str
+    repo: str
+    revision: str
+    status: ModelDownloadStatus = ModelDownloadStatus.QUEUED
+    progress: float = 0.0
+    bytes_downloaded: int = 0
+    total_bytes: int = 0
+    checksum: str | None = None
+    local_path: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
+
+
 class Project(BaseModel):
     id: str = Field(default_factory=new_id)
     name: str = Field(min_length=1, max_length=120)

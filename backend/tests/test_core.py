@@ -133,17 +133,50 @@ def test_generate_approve_and_commercial_gate(tmp_path: Path) -> None:
         )
         assert approve_ok.status_code == 200
 
-        # Research-only / unknown commercial model -> commercial export BLOCKED (403).
-        gen_unknown = client.post(
-            "/jobs/generate",
-            headers=_auth_headers(),
-            json={"model_id": "chatr-omni-2.1-mlx-4bit", "prompt": "portrait"},
+        # Research-only / unknown commercial asset -> internal preview works, commercial export BLOCKED (403).
+        from studio.domain.models import Asset, CommercialStatus
+        from studio.storage.assets import make_asset_relative_path, safe_resolve
+
+        unknown_id = "unknown-license-test-asset"
+        rel = make_asset_relative_path(unknown_id, ".png")
+        out_file = safe_resolve(app.state.settings.assets_dir, rel)
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        out_file.write_bytes(file_resp.content)
+        app.state.repo.create_asset(
+            Asset(
+                id=unknown_id,
+                relative_path=rel,
+                sha256="0" * 64,
+                byte_size=len(file_resp.content),
+                width=16,
+                height=16,
+                prompt="research-only sample",
+                seed=1,
+                model_id="chatr-omni-2.1-mlx-4bit",
+                model_revision="unpinned",
+                synthetic_label=True,
+                commercial_status=CommercialStatus.UNKNOWN,
+            )
         )
-        assert gen_unknown.status_code == 202
-        asset_unknown = _wait_for_job(client, gen_unknown.json()["job"]["id"])["asset_id"]
+
+        # Internal preview & internal export remain available with license headers.
+        preview_resp = client.get(f"/assets/{unknown_id}/file", headers=_auth_headers())
+        assert preview_resp.status_code == 200
+        assert preview_resp.headers["x-commercial-status"] == "unknown"
+        internal_export = client.get(
+            f"/assets/{unknown_id}/export?mode=internal", headers=_auth_headers()
+        )
+        assert internal_export.status_code == 200
+
+        # Commercial export and commercial approval are both BLOCKED (403).
+        comm_export_blocked = client.get(
+            f"/assets/{unknown_id}/export?mode=commercial", headers=_auth_headers()
+        )
+        assert comm_export_blocked.status_code == 403
+        assert comm_export_blocked.json()["detail"]["code"] == "COMMERCIAL_EXPORT_BLOCKED"
 
         blocked = client.post(
-            f"/assets/{asset_unknown}/approve",
+            f"/assets/{unknown_id}/approve",
             headers=_auth_headers(),
             json={"approved": True, "commercial_export_requested": True},
         )

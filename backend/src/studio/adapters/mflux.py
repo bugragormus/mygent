@@ -1,7 +1,8 @@
-"""MFLUX CLI subprocess adapter (shell=False, allowlist args, real cancellation)."""
+"""MFLUX CLI subprocess adapter with strict architecture routing and cancellation."""
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import threading
@@ -10,7 +11,26 @@ from pathlib import Path
 from typing import Callable
 
 from studio.adapters.base import AdapterCancelledError, AdapterError, GenerationResult
+from studio.adapters.routing import get_route, resolve_model_ref
 from studio.domain.models import GenerationRequest, ModelRecord
+
+
+def _terminate_process(proc: subprocess.Popen[str]) -> None:
+    if proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=5)
+
+
+def _parse_peak_mlx_mb(text: str) -> float | None:
+    match = re.search(r"Peak MLX memory:\s*([0-9.]+)\s*GB", text)
+    if match:
+        return round(float(match.group(1)) * 1024.0, 1)
+    return None
 
 
 class MfluxAdapter:
@@ -43,49 +63,84 @@ class MfluxAdapter:
     def capabilities(self) -> set[str]:
         return {"text-to-image", "image-edit"}
 
-    def load(self, model: ModelRecord) -> None:
-        if "text-to-image" not in model.capabilities:
+    def load(self, model: ModelRecord, *, required_capability: str | None = None) -> None:
+        route = get_route(model.architecture)
+        if route is None:
+            raise AdapterError(
+                "UNSUPPORTED_ARCHITECTURE",
+                f"Architecture '{model.architecture}' for model '{model.id}' is not supported or verified.",
+            )
+        if required_capability and required_capability not in model.capabilities:
             raise AdapterError(
                 "UNSUPPORTED_CAPABILITY",
-                f"Model '{model.id}' does not support text-to-image.",
+                f"Model '{model.id}' does not support {required_capability}.",
             )
-        if not self.probe():
-            raise AdapterError("RUNTIME_UNAVAILABLE", "MFLUX runtime is unavailable.")
+        exe_name = (
+            route.edit_executable
+            if required_capability == "image-edit"
+            else route.t2i_executable
+        )
+        if not exe_name:
+            raise AdapterError(
+                "UNSUPPORTED_CAPABILITY",
+                f"Model architecture '{model.architecture}' does not support {required_capability}.",
+            )
+        self._resolve_bin(exe_name)
         self._loaded_model_id = model.id
 
-    def generate(
+    def build_command(
         self,
         model: ModelRecord,
         request: GenerationRequest,
         output_path: Path,
         *,
         source_image_path: Path | None = None,
-        progress_cb: Callable[[float | None], None] | None = None,
-        cancel_event: threading.Event | None = None,
-        timeout_s: int = 600,
-    ) -> GenerationResult:
+        resolve_executable: bool = True,
+    ) -> tuple[list[str], bool]:
+        """Build an exact allowlisted CLI command for the model's architecture.
+
+        Returns (command_list, used_pinned_local_snapshot).
+        """
         is_edit = source_image_path is not None
         required_cap = "image-edit" if is_edit else "text-to-image"
+        route = get_route(model.architecture)
+        if route is None:
+            raise AdapterError(
+                "UNSUPPORTED_ARCHITECTURE",
+                f"Architecture '{model.architecture}' for model '{model.id}' is not supported or verified.",
+            )
         if required_cap not in model.capabilities:
             raise AdapterError(
                 "UNSUPPORTED_CAPABILITY",
                 f"Model '{model.id}' does not support {required_cap}.",
             )
-        exe_name = (
-            "mflux-generate-flux2-edit"
-            if is_edit
-            else "mflux-generate-z-image-turbo"
-        )
-        base_model = "flux2-klein-4b" if is_edit else "z-image-turbo"
-        exe = self._resolve_bin(exe_name)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
+        exe_name = route.edit_executable if is_edit else route.t2i_executable
+        if not exe_name:
+            raise AdapterError(
+                "UNSUPPORTED_CAPABILITY",
+                f"Model architecture '{model.architecture}' does not support {required_cap}.",
+            )
+        if request.width > route.max_width or request.height > route.max_height:
+            raise AdapterError(
+                "CONSTRAINT_EXCEEDED",
+                f"Requested size {request.width}x{request.height} exceeds safe limit "
+                f"{route.max_width}x{route.max_height} for '{model.id}'.",
+            )
+        if request.steps > route.max_steps:
+            raise AdapterError(
+                "CONSTRAINT_EXCEEDED",
+                f"Requested steps={request.steps} exceeds safe limit {route.max_steps} for '{model.id}'.",
+            )
+
+        exe = self._resolve_bin(exe_name) if resolve_executable else exe_name
+        model_ref, is_pinned_local = resolve_model_ref(model)
 
         cmd = [
             exe,
             "--model",
-            model.repo,
+            model_ref,
             "--base-model",
-            base_model,
+            route.base_model,
             "--prompt",
             request.prompt,
             "--width",
@@ -102,13 +157,33 @@ class MfluxAdapter:
             "--output",
             str(output_path),
         ]
-        if is_edit and source_image_path is not None:
-            cmd.extend(["--image-paths", str(source_image_path)])
         if request.negative_prompt:
             cmd.extend(["--negative-prompt", request.negative_prompt])
+        if is_edit and source_image_path is not None:
+            cmd.extend(["--image-paths", str(source_image_path)])
+        return cmd, is_pinned_local
 
+    def generate(
+        self,
+        model: ModelRecord,
+        request: GenerationRequest,
+        output_path: Path,
+        *,
+        source_image_path: Path | None = None,
+        progress_cb: Callable[[float | None], None] | None = None,
+        cancel_event: threading.Event | None = None,
+        timeout_s: int = 600,
+    ) -> GenerationResult:
+        cmd, is_pinned_local = self.build_command(
+            model,
+            request,
+            output_path,
+            source_image_path=source_image_path,
+            resolve_executable=True,
+        )
+        output_path.parent.mkdir(parents=True, exist_ok=True)
         if progress_cb:
-            progress_cb(None)  # indeterminate until step parsing is added
+            progress_cb(None)
 
         proc = subprocess.Popen(
             cmd,
@@ -121,29 +196,16 @@ class MfluxAdapter:
         try:
             while proc.poll() is None:
                 if cancel_event and cancel_event.is_set():
-                    proc.terminate()
-                    try:
-                        proc.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        proc.kill()
-                        proc.wait(timeout=5)
-                    if output_path.exists():
-                        output_path.unlink(missing_ok=True)
+                    _terminate_process(proc)
+                    output_path.unlink(missing_ok=True)
                     raise AdapterCancelledError()
                 if time.monotonic() > deadline:
-                    proc.terminate()
-                    try:
-                        proc.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        proc.kill()
-                        proc.wait(timeout=5)
+                    _terminate_process(proc)
                     raise AdapterError("TIMEOUT", f"Generation exceeded {timeout_s}s.")
                 time.sleep(0.2)
             stdout, stderr = proc.communicate(timeout=5)
         except Exception:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait(timeout=5)
+            _terminate_process(proc)
             raise
 
         if proc.returncode != 0:
@@ -154,6 +216,7 @@ class MfluxAdapter:
         if not output_path.exists() or output_path.stat().st_size == 0:
             raise AdapterError("EMPTY_OUTPUT", "Worker succeeded but output file is missing.")
 
+        peak_mlx_mb = _parse_peak_mlx_mb((stdout or "") + "\n" + (stderr or ""))
         return GenerationResult(
             output_path=output_path,
             width=request.width,
@@ -165,6 +228,9 @@ class MfluxAdapter:
                 "height": request.height,
                 "quantization": model.quantization,
                 "runtime": "mflux",
+                "architecture": model.architecture,
+                "pinned_local": is_pinned_local,
+                "peak_mlx_memory_mb": peak_mlx_mb,
             },
         )
 

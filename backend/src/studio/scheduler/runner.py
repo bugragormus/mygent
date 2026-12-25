@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import shutil
 import threading
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from studio.adapters.base import AdapterCancelledError, AdapterError, ImageAdapter
+from studio.adapters.routing import get_route
 from studio.config import Settings
 from studio.domain.models import (
     Asset,
@@ -88,9 +90,36 @@ class Scheduler:
         self._wakeup = threading.Event()
         self._stop = threading.Event()
         self._cancel_lock = threading.Lock()
+        # Global resource lock shared across ALL heavy inference runtimes (mflux, mlx-lm, mlx-vlm).
+        self._heavy_lock = threading.Lock()
+        self._active_owner: str | None = None
         self._active_job_id: str | None = None
         self._active_cancel: threading.Event | None = None
         self._thread: threading.Thread | None = None
+
+    @property
+    def active_owner(self) -> str | None:
+        return self._active_owner
+
+    @contextmanager
+    def acquire_heavy_slot(
+        self,
+        cancel_event: threading.Event | None = None,
+        *,
+        owner: str = "external-mlx",
+    ) -> Iterator[None]:
+        """Acquire the single global heavy inference slot, honouring cancellation."""
+        while True:
+            if cancel_event and cancel_event.is_set():
+                raise AdapterCancelledError("Cancelled while waiting for global resource slot")
+            if self._heavy_lock.acquire(timeout=0.1):
+                self._active_owner = owner
+                break
+        try:
+            yield
+        finally:
+            self._active_owner = None
+            self._heavy_lock.release()
 
     def start(self) -> int:
         recovered = self.repo.recover_interrupted_jobs()
@@ -115,11 +144,40 @@ class Scheduler:
         model = self.repo.get_model(request.model_id)
         if model is None:
             raise AdmissionError("MODEL_UNAVAILABLE", f"Model '{request.model_id}' not found.")
-        if "text-to-image" not in model.capabilities:
+        required_cap = "image-edit" if request.source_asset_id else "text-to-image"
+        if required_cap not in model.capabilities:
             raise AdmissionError(
                 "UNSUPPORTED_CAPABILITY",
-                f"Model '{model.id}' does not support text-to-image.",
+                f"Model '{model.id}' does not support {required_cap}.",
             )
+        route = get_route(model.architecture)
+        if route is None:
+            raise AdmissionError(
+                "UNSUPPORTED_ARCHITECTURE",
+                f"Architecture '{model.architecture}' for model '{model.id}' is not supported or verified.",
+            )
+        if request.width > route.max_width or request.height > route.max_height:
+            raise AdmissionError(
+                "CONSTRAINT_EXCEEDED",
+                f"Resolution {request.width}x{request.height} exceeds safe limit "
+                f"{route.max_width}x{route.max_height} for '{model.id}'.",
+            )
+        if request.steps > route.max_steps:
+            raise AdmissionError(
+                "CONSTRAINT_EXCEEDED",
+                f"steps={request.steps} exceeds safe limit {route.max_steps} for '{model.id}'.",
+            )
+        if request.source_asset_id:
+            if not route.edit_executable:
+                raise AdmissionError(
+                    "UNSUPPORTED_CAPABILITY",
+                    f"Model architecture '{model.architecture}' does not support image-edit.",
+                )
+            if self.repo.get_asset(request.source_asset_id) is None:
+                raise AdmissionError(
+                    "SOURCE_ASSET_NOT_FOUND",
+                    f"Source asset '{request.source_asset_id}' not found.",
+                )
         avail_gb = free_disk_gb(self.settings.assets_dir)
         if avail_gb < self.settings.min_free_disk_gb:
             raise AdmissionError(
@@ -203,16 +261,17 @@ class Scheduler:
                 source_path = safe_resolve(self.settings.assets_dir, src_asset.relative_path)
                 parent_ids = [src_asset.id]
 
-            self.adapter.load(model)
-            result = self.adapter.generate(
-                model,
-                req,
-                out_path,
-                source_image_path=source_path,
-                progress_cb=on_progress,
-                cancel_event=cancel_event,
-                timeout_s=self.settings.max_job_timeout_s,
-            )
+            with self.acquire_heavy_slot(cancel_event, owner=f"job:{job.id[:8]}"):
+                self.adapter.load(model)
+                result = self.adapter.generate(
+                    model,
+                    req,
+                    out_path,
+                    source_image_path=source_path,
+                    progress_cb=on_progress,
+                    cancel_event=cancel_event,
+                    timeout_s=self.settings.max_job_timeout_s,
+                )
 
             asset = Asset(
                 id=asset_id,
