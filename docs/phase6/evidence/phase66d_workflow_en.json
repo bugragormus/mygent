@@ -1,0 +1,80 @@
+{
+  "run_id": "2dc154a1-5518-487b-af82-5f2def969dc8",
+  "status_before_restart": "awaiting_human_approval",
+  "status_after_restart_check": "awaiting_human_approval",
+  "final_status": "succeeded",
+  "node_states": {
+    "n1": {
+      "status": "succeeded",
+      "elapsed_ms": 0,
+      "asset_id": null,
+      "summary": "Minimalist artisan ceramic coffee mug in morning window light"
+    },
+    "n2": {
+      "status": "succeeded",
+      "elapsed_ms": 3852,
+      "asset_id": null,
+      "summary": "Planned 1 shot(s)"
+    },
+    "n3": {
+      "status": "succeeded",
+      "elapsed_ms": 21842,
+      "asset_id": "8b064b8c-fac4-4a8d-89ed-b978b058c663",
+      "summary": "Asset 8b064b8c (z-image-turbo-q4)"
+    },
+    "n4": {
+      "status": "succeeded",
+      "elapsed_ms": 9221,
+      "asset_id": "8b064b8c-fac4-4a8d-89ed-b978b058c663",
+      "summary": "Verdict: pass (mlx-community/Qwen2.5-VL-7B-Instruct-4bit)"
+    },
+    "n5": {
+      "status": "succeeded",
+      "elapsed_ms": 4578,
+      "asset_id": "8b064b8c-fac4-4a8d-89ed-b978b058c663",
+      "summary": "PhotoAgent rating: 3/5 (ok_answer_tag, 4577ms)"
+    },
+    "n6": {
+      "status": "succeeded",
+      "elapsed_ms": 10294,
+      "asset_id": "ebf9b556-2c76-4351-a332-d9720d0f4218",
+      "summary": "Upscaled 512x512 -> 1024x1024 (10291ms)"
+    },
+    "n7": {
+      "status": "succeeded",
+      "elapsed_ms": 2306,
+      "asset_id": null,
+      "summary": "[EN] Discover Minimalist artisan ceramic coffee mug in morning window light. "
+    },
+    "n8": {
+      "status": "succeeded",
+      "elapsed_ms": 5166,
+      "asset_id": "2a4a2729-f44e-40a3-911a-3bdd5dfbbf2f",
+      "summary": "Audio 2a4a2729 (kokoro-82m-bf16, 7.62s, 24000Hz, RTF 0.58)"
+    },
+    "n9": {
+      "status": "succeeded",
+      "elapsed_ms": 254,
+      "asset_id": "38eed2db-6e10-4527-ad9b-38e75f38dfb2",
+      "summary": "Normalized 38eed2db (24000Hz, 7.62s)"
+    },
+    "n10": {
+      "status": "succeeded",
+      "elapsed_ms": 0,
+      "asset_id": "ebf9b556-2c76-4351-a332-d9720d0f4218",
+      "summary": "Approved ebf9b556 (M6 post-restart EN approval)"
+    },
+    "n11": {
+      "status": "succeeded",
+      "elapsed_ms": 0,
+      "asset_id": "ebf9b556-2c76-4351-a332-d9720d0f4218",
+      "summary": "Output asset ebf9b556"
+    },
+    "n12": {
+      "status": "succeeded",
+      "elapsed_ms": 104,
+      "asset_id": "38eed2db-6e10-4527-ad9b-38e75f38dfb2",
+      "summary": "Exported MP3 (73341 B, 7.65s)"
+    }
+  }
+}

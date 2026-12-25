@@ -80,3 +80,8 @@
 ## Phase 6.6C Decisions (2026-12-25)
 - **Explicit sample rate in `loudnorm`:** Always pass `-ar <target_sr>` (default source native rate `24 kHz`, optional `48 kHz`) to prevent FFmpeg `loudnorm` from upsampling outputs to `192 kHz`.
 - **Restrictive reference rights & archival:** Custom reference voices default to `commercial_allowed=False` when omitted; referenced voice profiles cannot be hard-deleted (`409 PROFILE_IN_USE`).
+
+
+## Phase 6.6D Decisions (2026-12-25)
+- **Upsert built-in templates safely:** Replaced `INSERT OR REPLACE` with `INSERT ... ON CONFLICT(id) DO UPDATE SET ...` in `GraphsStore.seed_templates()` to eliminate SQLite `ON DELETE CASCADE` loss of `graph_runs` on backend restart.
+- **Single audio execution path:** Extracted `AudioExecutionService` (`backend/src/studio/audio/service.py`) shared by API, agents, and graph nodes with `hold_scheduler` flag preventing recursive scheduler lock deadlocks.

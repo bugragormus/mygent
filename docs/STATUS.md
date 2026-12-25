@@ -209,3 +209,10 @@ M2 kabul kriterleri karşılandı (**9/9 test PASS**, gerçek `MfluxAdapter` uç
 - **Fixes:** `loudnorm` explicit `24/48 kHz` (`8×` smaller WAVs), `409 PROFILE_IN_USE` dependency-safe deletion, `commercial_allowed=False` default on reference voices, character voice resolution.
 - **Real Evidence:** `40.65s` EN & `36.10s` TR long-form @ `24 kHz`, `20.65s` TR 4-segment dialogue @ `24 kHz`, offline `HF_HUB_OFFLINE=1` PASS, 8-model sequential benchmark **`+59.62 MB`** swap delta.
 - **Tests:** Backend **`64 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · Release `.app` signed cleanly.
+
+
+## Phase 6.6D — Audio Agent & Workflow Integration Closure (2026-12-25)
+- **Status:** **`TECHNICALLY COMPLETE — OWNER REVIEW REQUIRED`**
+- **Delivered:** `AudioExecutionService`, 4 audio agent templates (`12` total), 6 typed audio graph nodes (`22` total), unified `tpl-ugc-image-voice-campaign` (`7` templates total), and `graphs_store.py` restart-cascade fix (`ON CONFLICT DO UPDATE`).
+- **Real Campaigns:** EN (`2dc154a1`) **survived restart → `succeeded`** · TR (`f63e6631`) **`succeeded`**.
+- **Closure Checks:** Rights propagation `403` PASS · real cancel `0.855s` PASS · `50.25s` EN narration @ `24 kHz` · `64 passed, 1 skipped` pytest · `5 passed` Swift · `RELEASE_OK`.

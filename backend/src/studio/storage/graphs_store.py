@@ -35,10 +35,19 @@ class GraphStore:
             for wf in default_graph_templates():
                 self.conn.execute(
                     """
-                    INSERT OR REPLACE INTO graph_workflows (
+                    INSERT INTO graph_workflows (
                         id, project_id, name, description, version, status,
                         is_template, graph_json, schema_version, created_at, updated_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        name=excluded.name,
+                        description=excluded.description,
+                        version=excluded.version,
+                        status=excluded.status,
+                        is_template=excluded.is_template,
+                        graph_json=excluded.graph_json,
+                        schema_version=excluded.schema_version,
+                        updated_at=excluded.updated_at
                     """,
                     (
                         wf.id,

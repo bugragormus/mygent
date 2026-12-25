@@ -96,3 +96,9 @@ Script: [benchmark_zimage.py](../scripts/benchmark_zimage.py) (`--mlx-cache-limi
 - **Long-form @ `24,000 Hz`:** EN `40.65s` (`1.95 MB`), TR `36.10s` (`1.73 MB`).
 - **TR 2-speaker dialogue (4 segments) @ `24,000 Hz`:** `20.65s` (`991 KB`).
 - **8-model sequential benchmark (`phase66c_mixed_benchmark.json`):** `Qwen3+Z-Image+Qwen2.5-VL` `34.85s` · `FLUX.2 Klein` `15.18s` · `PhotoAgent` `4.78s` · `SeedVR2` `9.82s` (`1024×1024`) · `Kokoro` `5.19s` · `Chatterbox` `2.18s` (`RTF=0.908`) · **Swap delta: `+59.62 MB`**.
+
+
+## Phase 6.6D — Real Unified 12-Node Image + Voice Campaigns (2026-12-25)
+- **Campaign A (EN, Kokoro, `2dc154a1`):** `58.20s` to approval pause (`Qwen3: 3.85s`, `Z-Image: 21.84s`, `Qwen2.5-VL: 9.22s`, `PhotoAgent: 4.58s`, `SeedVR2: 10.29s`, `Script: 2.31s`, `Kokoro: 5.17s / RTF 0.58`, `Normalize: 0.25s`, `Export MP3: 0.10s`). Survived restart → `succeeded`.
+- **Campaign B (TR, Chatterbox, `f63e6631`):** `54.42s` to approval pause (`Qwen3: 3.71s`, `Z-Image: 21.46s`, `Qwen2.5-VL: 9.10s`, `PhotoAgent: 4.49s`, `SeedVR2: 9.97s`, `Script TR: 2.78s`, `Chatterbox TR: 2.57s / RTF 0.80`, `Normalize: 0.17s`, `Export MP3: 0.09s`) → `succeeded`.
+- **Real cancellation (`M9`):** `0.855s` termination, partial output cleaned.

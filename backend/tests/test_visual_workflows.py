@@ -45,7 +45,7 @@ def _wait_graph_run(client: TestClient, run_id: str, timeout_s: float = 10.0) ->
 
 
 def test_catalog_has_14_supported_nodes_and_5_valid_templates(tmp_path: Path) -> None:
-    assert len(NODE_CATALOG) == 16
+    assert len(NODE_CATALOG) == 22
     app = create_app(_settings(tmp_path), adapter=MockAdapter())
     with TestClient(app) as client:
         graphs = client.get("/graphs", headers=HEADERS).json()
@@ -57,6 +57,7 @@ def test_catalog_has_14_supported_nodes_and_5_valid_templates(tmp_path: Path) ->
             "tpl-character-production",
             "tpl-quality-retry",
             "tpl-ugc-production-enhanced",
+            "tpl-ugc-image-voice-campaign",
         }
         for tid in tpl_ids:
             res = client.post(f"/graphs/{tid}/validate", headers=HEADERS).json()

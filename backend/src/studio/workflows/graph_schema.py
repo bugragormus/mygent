@@ -16,6 +16,10 @@ class PortType(str, Enum):
     TEXT = "text"
     PLAN = "plan"
     IMAGE = "image"
+    AUDIO = "audio"
+    AUDIO_LIST = "audio_list"
+    VOICE = "voice"
+    DIALOGUE = "dialogue"
     CHARACTER = "character"
     REVIEW = "review"
     BOOLEAN = "boolean"
@@ -183,6 +187,88 @@ NODE_CATALOG: list[NodeTypeSpec] = [
         ],
         default_params={"model_id": "seedvr2-3b", "resolution": 1024, "softness": 0.0, "seed": 42, "quantize": 4, "low_ram": True},
         requires_heavy_slot=True,
+    ),
+    NodeTypeSpec(
+        type="script_generation",
+        label="Script Generation",
+        category="Audio",
+        description="Generates an EN/TR voiceover script from a campaign brief via Qwen3-4B.",
+        inputs=[
+            PortSpec(name="brief", port_type=PortType.TEXT, required=True, inline_param="brief"),
+        ],
+        outputs=[
+            PortSpec(name="script", port_type=PortType.TEXT),
+        ],
+        default_params={"language": "en", "model_id": "qwen3-4b-4bit", "target_format": "ad_voiceover"},
+        requires_heavy_slot=True,
+    ),
+    NodeTypeSpec(
+        type="text_to_speech",
+        label="Text-to-Speech",
+        category="Audio",
+        description="Synthesizes local speech via Kokoro-82M (EN) or Chatterbox Multilingual V3 (TR/EN).",
+        inputs=[
+            PortSpec(name="script", port_type=PortType.TEXT, required=True, inline_param="text"),
+        ],
+        outputs=[
+            PortSpec(name="audio", port_type=PortType.AUDIO),
+        ],
+        default_params={"voice_profile_id": "voice-kokoro-heart-en", "language": "en", "normalize": True, "target_sample_rate": 24000},
+        requires_heavy_slot=True,
+    ),
+    NodeTypeSpec(
+        type="dialogue_generation",
+        label="Dialogue Generation",
+        category="Audio",
+        description="Segment-based multi-speaker dialogue synthesis assembled deterministically with FFmpeg.",
+        inputs=[
+            PortSpec(name="script", port_type=PortType.TEXT, required=True, inline_param="script"),
+        ],
+        outputs=[
+            PortSpec(name="audio", port_type=PortType.AUDIO),
+            PortSpec(name="segments", port_type=PortType.AUDIO_LIST),
+        ],
+        default_params={"pause_s": 0.30, "normalize": True, "target_sample_rate": 24000},
+        requires_heavy_slot=True,
+    ),
+    NodeTypeSpec(
+        type="audio_concatenate",
+        label="Audio Concatenate",
+        category="Audio",
+        description="Concatenates ordered audio assets deterministically via FFmpeg preserving parent rights.",
+        inputs=[
+            PortSpec(name="segments", port_type=PortType.AUDIO_LIST, required=True),
+        ],
+        outputs=[
+            PortSpec(name="audio", port_type=PortType.AUDIO),
+        ],
+        default_params={"pause_s": 0.25, "target_sample_rate": 24000},
+    ),
+    NodeTypeSpec(
+        type="audio_normalize",
+        label="Audio Normalize",
+        category="Audio",
+        description="Applies EBU R128 loudness normalization preserving explicit output sample rate (24/48 kHz).",
+        inputs=[
+            PortSpec(name="audio", port_type=PortType.AUDIO, required=True),
+        ],
+        outputs=[
+            PortSpec(name="audio", port_type=PortType.AUDIO),
+        ],
+        default_params={"target_lufs": -16.0, "target_sample_rate": 24000},
+    ),
+    NodeTypeSpec(
+        type="audio_export",
+        label="Audio Export",
+        category="Audio",
+        description="Exports an audio asset to WAV or MP3 enforcing commercial usage rights.",
+        inputs=[
+            PortSpec(name="audio", port_type=PortType.AUDIO, required=True),
+        ],
+        outputs=[
+            PortSpec(name="audio", port_type=PortType.AUDIO),
+        ],
+        default_params={"format": "mp3", "mode": "internal"},
     ),
     NodeTypeSpec(
         type="prompt_revision",
@@ -569,6 +655,43 @@ def default_graph_templates() -> list[GraphWorkflow]:
                     GraphEdge(id="e6", source_node_id="n5", source_port="image", target_node_id="n6", target_port="image"),
                     GraphEdge(id="e7", source_node_id="n6", source_port="image", target_node_id="n7", target_port="image"),
                     GraphEdge(id="e8", source_node_id="n7", source_port="image", target_node_id="n8", target_port="image"),
+                ],
+            ),
+        ),
+        GraphWorkflow(
+            id="tpl-ugc-image-voice-campaign",
+            name="Unified UGC Image + Voice Campaign",
+            description="Brief -> Qwen3 Plan -> Z-Image -> Qwen2.5-VL -> PhotoAgent -> SeedVR2 -> Script -> TTS -> Normalize -> Human Approval -> Output + Audio Export.",
+            status="published",
+            is_template=True,
+            graph=GraphPayload(
+                nodes=[
+                    GraphNode(id="n1", type="campaign_brief", label="Campaign Brief", position=GraphPosition(x=40, y=180), params={"brief": "Minimalist artisan ceramic coffee mug in morning window light"}),
+                    GraphNode(id="n2", type="creative_planner", label="Qwen3 Planner", position=GraphPosition(x=240, y=100)),
+                    GraphNode(id="n3", type="image_generation", label="Z-Image Gen", position=GraphPosition(x=440, y=100), params={"model_id": "z-image-turbo-q4", "width": 512, "height": 512, "steps": 9, "seed": 42}),
+                    GraphNode(id="n4", type="visual_quality_review", label="Qwen2.5-VL QA", position=GraphPosition(x=640, y=40)),
+                    GraphNode(id="n5", type="ugc_aesthetic_review", label="PhotoAgent Aesthetic", position=GraphPosition(x=640, y=170), params={"min_rating": 3}),
+                    GraphNode(id="n6", type="image_upscale", label="SeedVR2 Upscale", position=GraphPosition(x=860, y=100), params={"resolution": 1024, "quantize": 4, "low_ram": True}),
+                    GraphNode(id="n7", type="script_generation", label="Script Writer", position=GraphPosition(x=240, y=300), params={"language": "en"}),
+                    GraphNode(id="n8", type="text_to_speech", label="Local TTS", position=GraphPosition(x=480, y=300), params={"voice_profile_id": "voice-kokoro-heart-en", "language": "en", "normalize": False, "target_sample_rate": 24000}),
+                    GraphNode(id="n9", type="audio_normalize", label="Normalize 24kHz", position=GraphPosition(x=720, y=300), params={"target_lufs": -16.0, "target_sample_rate": 24000}),
+                    GraphNode(id="n10", type="human_approval", label="Human Approval", position=GraphPosition(x=1080, y=180)),
+                    GraphNode(id="n11", type="asset_output", label="Image Output", position=GraphPosition(x=1280, y=100)),
+                    GraphNode(id="n12", type="audio_export", label="Audio Export", position=GraphPosition(x=1280, y=300), params={"format": "mp3", "mode": "internal"}),
+                ],
+                edges=[
+                    GraphEdge(id="e1", source_node_id="n1", source_port="text", target_node_id="n2", target_port="brief"),
+                    GraphEdge(id="e2", source_node_id="n2", source_port="prompt", target_node_id="n3", target_port="prompt"),
+                    GraphEdge(id="e3", source_node_id="n3", source_port="image", target_node_id="n4", target_port="image"),
+                    GraphEdge(id="e4", source_node_id="n2", source_port="prompt", target_node_id="n4", target_port="prompt"),
+                    GraphEdge(id="e5", source_node_id="n3", source_port="image", target_node_id="n5", target_port="image"),
+                    GraphEdge(id="e6", source_node_id="n5", source_port="image", target_node_id="n6", target_port="image"),
+                    GraphEdge(id="e7", source_node_id="n1", source_port="text", target_node_id="n7", target_port="brief"),
+                    GraphEdge(id="e8", source_node_id="n7", source_port="script", target_node_id="n8", target_port="script"),
+                    GraphEdge(id="e9", source_node_id="n8", source_port="audio", target_node_id="n9", target_port="audio"),
+                    GraphEdge(id="e10", source_node_id="n6", source_port="image", target_node_id="n10", target_port="image"),
+                    GraphEdge(id="e11", source_node_id="n10", source_port="image", target_node_id="n11", target_port="image"),
+                    GraphEdge(id="e12", source_node_id="n9", source_port="audio", target_node_id="n12", target_port="audio"),
                 ],
             ),
         ),

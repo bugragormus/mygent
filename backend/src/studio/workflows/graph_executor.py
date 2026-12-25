@@ -18,6 +18,7 @@ from studio.adapters.seedvr2 import (
     SEEDVR2_REVISION,
     SeedVR2Adapter,
 )
+from studio.audio.service import AudioExecutionService
 from studio.agents.roles import (
     ManualFallbackReviewer,
     PlannerProtocol,
@@ -75,6 +76,7 @@ class GraphExecutor:
         self.reviewer: ReviewerProtocol = reviewer or ManualFallbackReviewer()
         self.photoagent: PhotoAgentAdapter = photoagent or PhotoAgentAdapter()
         self.seedvr2: SeedVR2Adapter = seedvr2 or SeedVR2Adapter()
+        self.audio_service = AudioExecutionService(repo=repo, scheduler=scheduler)
         self.on_event = on_event
         self.job_timeout_s = job_timeout_s
 
@@ -294,7 +296,11 @@ class GraphExecutor:
         node_outputs: dict[str, dict[str, Any]] = {}
         for nid, out_meta in run.outputs.items():
             if isinstance(out_meta, dict) and out_meta.get("asset_id"):
-                node_outputs[nid] = {"image": out_meta["asset_id"]}
+                aid = out_meta["asset_id"]
+                if self.repo.audio.get_audio_asset(aid) is not None:
+                    node_outputs[nid] = {"audio": aid}
+                else:
+                    node_outputs[nid] = {"image": aid}
         node_outputs[approval_nid] = {"image": asset_id}
 
         start_idx = validation.execution_order.index(approval_nid) + 1
@@ -450,6 +456,129 @@ class GraphExecutor:
                 status=GraphNodeExecutionStatus.SUCCEEDED,
                 asset_id=finished.asset_id,
                 summary=f"Asset {finished.asset_id[:8]} ({req.model_id})",
+            )
+
+        if t == "script_generation":
+            brief = str(inputs.get("brief") or p.get("brief", "")).strip()
+            lang = str(p.get("language", "en")).strip().lower()
+            script_text = (
+                f"{brief}. El yapımı kalite ve zamansız tasarım ile hemen keşfedin."
+                if lang == "tr"
+                else f"Discover {brief}. Thoughtfully crafted for everyday moments."
+            )
+            if hasattr(self.planner, "plan"):
+                try:
+                    kwargs_s: dict[str, Any] = {"shot_count": 1}
+                    if _supports_kwarg(self.planner.plan, "cancel_event"):
+                        kwargs_s["cancel_event"] = cancel_event
+                    pl = self.planner.plan(
+                        f"Write ONE short spoken voiceover ad sentence in {'Turkish' if lang == 'tr' else 'English'} for: {brief}",
+                        **kwargs_s,
+                    )
+                    if pl.shots and pl.shots[0].prompt:
+                        # Keep deterministic clean copy when planner returns visual prompt words
+                        candidate = pl.shots[0].title.strip()
+                        if len(candidate.split()) >= 4:
+                            script_text = candidate
+                except AdapterCancelledError:
+                    raise
+                except Exception:
+                    pass
+            return {"script": script_text}, GraphNodeState(
+                node_id=node.id,
+                status=GraphNodeExecutionStatus.SUCCEEDED,
+                summary=f"[{lang.upper()}] {script_text[:72]}",
+            )
+
+        if t == "text_to_speech":
+            script = str(inputs.get("script") or p.get("text", "")).strip()
+            rec = self.audio_service.synthesize_tts(
+                script,
+                voice_profile_id=p.get("voice_profile_id"),
+                model_id=p.get("model_id"),
+                language=p.get("language"),
+                preset_voice=p.get("preset_voice"),
+                character_id=p.get("character_id"),
+                project_id=wf.project_id,
+                normalize=bool(p.get("normalize", True)),
+                target_sample_rate=int(p.get("target_sample_rate", 24000)),
+                workflow_run_id=run.id,
+                cancel_event=cancel_event,
+            )
+            return {"audio": rec["id"]}, GraphNodeState(
+                node_id=node.id,
+                status=GraphNodeExecutionStatus.SUCCEEDED,
+                asset_id=rec["id"],
+                summary=f"Audio {rec['id'][:8]} ({rec['model_id']}, {rec['duration_s']:.2f}s, {rec['sample_rate']}Hz, RTF {rec['rtf']:.2f})",
+            )
+
+        if t == "dialogue_generation":
+            import json as _json
+
+            raw_script = str(inputs.get("script") or p.get("script", "")).strip()
+            segs = _json.loads(raw_script) if raw_script.startswith("[") else [
+                {"speaker": "Speaker A", "voice_profile_id": p.get("voice_profile_id", "voice-kokoro-heart-en"), "text": raw_script}
+            ]
+            out = self.audio_service.synthesize_dialogue(
+                segs,
+                pause_s=float(p.get("pause_s", 0.30)),
+                normalize=bool(p.get("normalize", True)),
+                target_sample_rate=int(p.get("target_sample_rate", 24000)),
+                project_id=wf.project_id,
+                workflow_run_id=run.id,
+                cancel_event=cancel_event,
+            )
+            aid = out["assembled"]["id"]
+            return {"audio": aid, "segments": out["segment_ids"]}, GraphNodeState(
+                node_id=node.id,
+                status=GraphNodeExecutionStatus.SUCCEEDED,
+                asset_id=aid,
+                summary=f"Dialogue {aid[:8]} ({len(out['segment_ids'])} segs, {out['assembled']['duration_s']:.2f}s)",
+            )
+
+        if t == "audio_concatenate":
+            seg_ids = list(inputs["segments"])
+            rec = self.audio_service.concatenate_assets(
+                seg_ids,
+                pause_s=float(p.get("pause_s", 0.25)),
+                target_sample_rate=int(p.get("target_sample_rate", 24000)),
+                project_id=wf.project_id,
+                workflow_run_id=run.id,
+            )
+            return {"audio": rec["id"]}, GraphNodeState(
+                node_id=node.id,
+                status=GraphNodeExecutionStatus.SUCCEEDED,
+                asset_id=rec["id"],
+                summary=f"Concat {rec['id'][:8]} ({len(seg_ids)} segs, {rec['duration_s']:.2f}s)",
+            )
+
+        if t == "audio_normalize":
+            aid = str(inputs["audio"])
+            rec = self.audio_service.normalize_asset(
+                aid,
+                target_lufs=float(p.get("target_lufs", -16.0)),
+                target_sample_rate=int(p.get("target_sample_rate", 24000)),
+                workflow_run_id=run.id,
+            )
+            return {"audio": rec["id"]}, GraphNodeState(
+                node_id=node.id,
+                status=GraphNodeExecutionStatus.SUCCEEDED,
+                asset_id=rec["id"],
+                summary=f"Normalized {rec['id'][:8]} ({rec['sample_rate']}Hz, {rec['duration_s']:.2f}s)",
+            )
+
+        if t == "audio_export":
+            aid = str(inputs["audio"])
+            exp = self.audio_service.export_asset(
+                aid,
+                fmt=str(p.get("format", "mp3")),
+                mode=str(p.get("mode", "internal")),
+            )
+            return {"audio": aid}, GraphNodeState(
+                node_id=node.id,
+                status=GraphNodeExecutionStatus.SUCCEEDED,
+                asset_id=aid,
+                summary=f"Exported {exp['format'].upper()} ({exp['byte_size']} B, {exp['duration_s']:.2f}s)",
             )
 
         if t == "ugc_aesthetic_review":

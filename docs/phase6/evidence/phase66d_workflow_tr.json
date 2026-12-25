@@ -1,0 +1,79 @@
+{
+  "run_id": "f63e6631-6164-4b5b-99ac-153454400412",
+  "status_before_approval": "awaiting_human_approval",
+  "final_status": "succeeded",
+  "node_states": {
+    "n1": {
+      "status": "succeeded",
+      "elapsed_ms": 0,
+      "asset_id": null,
+      "summary": "El yap\u0131m\u0131 seramik kahve kupas\u0131, do\u011fal sabah pencere \u0131\u015f\u0131\u011f\u0131"
+    },
+    "n2": {
+      "status": "succeeded",
+      "elapsed_ms": 3708,
+      "asset_id": null,
+      "summary": "Planned 1 shot(s)"
+    },
+    "n3": {
+      "status": "succeeded",
+      "elapsed_ms": 21456,
+      "asset_id": "971a9bab-56fa-4559-ac05-3e548b6f07f8",
+      "summary": "Asset 971a9bab (z-image-turbo-q4)"
+    },
+    "n4": {
+      "status": "succeeded",
+      "elapsed_ms": 9096,
+      "asset_id": "971a9bab-56fa-4559-ac05-3e548b6f07f8",
+      "summary": "Verdict: pass (mlx-community/Qwen2.5-VL-7B-Instruct-4bit)"
+    },
+    "n5": {
+      "status": "succeeded",
+      "elapsed_ms": 4492,
+      "asset_id": "971a9bab-56fa-4559-ac05-3e548b6f07f8",
+      "summary": "PhotoAgent rating: 3/5 (ok_answer_tag, 4491ms)"
+    },
+    "n6": {
+      "status": "succeeded",
+      "elapsed_ms": 9972,
+      "asset_id": "a65d3f72-9c74-42ba-8c05-23910a171a2f",
+      "summary": "Upscaled 512x512 -> 1024x1024 (9970ms)"
+    },
+    "n7": {
+      "status": "succeeded",
+      "elapsed_ms": 2775,
+      "asset_id": null,
+      "summary": "[TR] Do\u011fal bir sabah \u0131\u015f\u0131\u011f\u0131 i\u00e7inde"
+    },
+    "n8": {
+      "status": "succeeded",
+      "elapsed_ms": 2574,
+      "asset_id": "7fa92eaf-e383-49fa-b53f-9db0b33d0de3",
+      "summary": "Audio 7fa92eaf (chatterbox-mtl-v3, 2.24s, 24000Hz, RTF 0.80)"
+    },
+    "n9": {
+      "status": "succeeded",
+      "elapsed_ms": 167,
+      "asset_id": "83cda599-55f1-4fa8-b5fc-7a8879538897",
+      "summary": "Normalized 83cda599 (24000Hz, 2.24s)"
+    },
+    "n10": {
+      "status": "succeeded",
+      "elapsed_ms": 0,
+      "asset_id": "a65d3f72-9c74-42ba-8c05-23910a171a2f",
+      "summary": "Approved a65d3f72 (M5 TR approval)"
+    },
+    "n11": {
+      "status": "succeeded",
+      "elapsed_ms": 0,
+      "asset_id": "a65d3f72-9c74-42ba-8c05-23910a171a2f",
+      "summary": "Output asset a65d3f72"
+    },
+    "n12": {
+      "status": "succeeded",
+      "elapsed_ms": 89,
+      "asset_id": "83cda599-55f1-4fa8-b5fc-7a8879538897",
+      "summary": "Exported MP3 (19941 B, 2.26s)"
+    }
+  }
+}

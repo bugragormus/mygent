@@ -1,0 +1,52 @@
+{
+  "segments": [
+    {
+      "i": 0,
+      "dur_s": 7.25,
+      "inf_s": 2.215,
+      "rtf": 0.3055
+    },
+    {
+      "i": 1,
+      "dur_s": 8.2,
+      "inf_s": 1.6049,
+      "rtf": 0.1957
+    },
+    {
+      "i": 2,
+      "dur_s": 7.475,
+      "inf_s": 1.5339,
+      "rtf": 0.2052
+    },
+    {
+      "i": 3,
+      "dur_s": 7.975,
+      "inf_s": 1.5581,
+      "rtf": 0.1954
+    },
+    {
+      "i": 4,
+      "dur_s": 7.85,
+      "inf_s": 1.5866,
+      "rtf": 0.2021
+    },
+    {
+      "i": 5,
+      "dur_s": 9.5,
+      "inf_s": 1.6401,
+      "rtf": 0.1726
+    }
+  ],
+  "final": {
+    "duration_s": 50.25,
+    "sample_rate": 24000,
+    "channels": 1,
+    "codec": "pcm_s16le",
+    "container": "wav",
+    "bit_rate": 384012,
+    "byte_size": 2412078
+  },
+  "file": "outputs/audio-verification/long60_en_24k.wav",
+  "swap_start_mb": 5109.12,
+  "swap_end_mb": 5093.81
+}

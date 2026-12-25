@@ -31,7 +31,7 @@ def test_default_eight_agent_templates_seeded(tmp_path: Path) -> None:
     with TestClient(app) as client:
         agents = client.get("/agents", headers=HEADERS).json()
         roles = {a["role"] for a in agents}
-        assert len(agents) == 8
+        assert len(agents) == 12
         assert roles == {
             "creative_direction",
             "campaign_planning",
@@ -41,6 +41,10 @@ def test_default_eight_agent_templates_seeded(tmp_path: Path) -> None:
             "visual_quality_review",
             "ugc_evaluation",
             "prompt_revision",
+            "script_writing",
+            "voice_direction",
+            "narration_production",
+            "dialogue_production",
         }
 
 
