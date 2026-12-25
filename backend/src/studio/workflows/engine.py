@@ -207,6 +207,24 @@ class WorkflowEngine:
                     eval_kwargs: dict[str, Any] = {"character": character}
                     if _supports_kwarg(self.reviewer.evaluate, "cancel_event"):
                         eval_kwargs["cancel_event"] = cancel_event
+                    if (
+                        character is not None
+                        and character.reference_asset_ids
+                        and _supports_kwarg(self.reviewer.evaluate, "reference_image_paths")
+                    ):
+                        from studio.storage.assets import safe_resolve
+
+                        ref_paths = []
+                        for ref_id in character.reference_asset_ids[:2]:
+                            ref_asset = self.repo.get_asset(ref_id)
+                            if ref_asset is not None:
+                                ref_paths.append(
+                                    safe_resolve(
+                                        self.scheduler.settings.assets_dir,
+                                        ref_asset.relative_path,
+                                    )
+                                )
+                        eval_kwargs["reference_image_paths"] = ref_paths
                     review = self.reviewer.evaluate(req.brief, shot, asset, **eval_kwargs)
                 except AdapterCancelledError:
                     final_status = "cancelled"

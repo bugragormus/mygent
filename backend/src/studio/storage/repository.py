@@ -675,6 +675,113 @@ class Repository:
                 for r in rows
             ]
 
+    def get_character(self, character_id: str) -> Character | None:
+        with self._lock:
+            r = self.conn.execute(
+                "SELECT * FROM characters WHERE id = ?", (character_id,)
+            ).fetchone()
+            if not r:
+                return None
+            return Character(
+                id=r["id"],
+                name=r["name"],
+                is_synthetic=bool(r["is_synthetic"]),
+                consent_note=r["consent_note"],
+                appearance=r["appearance"],
+                style=r["style"],
+                reference_asset_ids=json.loads(r["reference_asset_ids"]),
+                lora_path=r["lora_path"],
+                schema_version=r["schema_version"],
+                created_at=datetime.fromisoformat(r["created_at"]),
+                updated_at=datetime.fromisoformat(r["updated_at"]),
+            )
+
+    def _record_character_version(self, char: Character, note: str = "") -> None:
+        row = self.conn.execute(
+            "SELECT COALESCE(MAX(version), 0) AS v FROM character_versions WHERE character_id = ?",
+            (char.id,),
+        ).fetchone()
+        next_v = int(row["v"]) + 1 if row else 1
+        self.conn.execute(
+            """
+            INSERT INTO character_versions (
+                id, character_id, version, name, appearance, style,
+                reference_asset_ids, change_note, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                f"{char.id}-v{next_v}",
+                char.id,
+                next_v,
+                char.name,
+                char.appearance,
+                char.style,
+                json.dumps(char.reference_asset_ids),
+                note,
+                _now_iso(),
+            ),
+        )
+
+    def update_character(
+        self,
+        character_id: str,
+        updates: dict,
+        *,
+        change_note: str = "profile updated",
+    ) -> Character | None:
+        existing = self.get_character(character_id)
+        if not existing:
+            return None
+        merged = existing.model_copy(update={k: v for k, v in updates.items() if v is not None})
+        now = _now_iso()
+        with self._lock, self.conn:
+            self._record_character_version(existing, note=f"before: {change_note}")
+            self.conn.execute(
+                """
+                UPDATE characters
+                SET name=?, appearance=?, style=?, consent_note=?,
+                    reference_asset_ids=?, lora_path=?, updated_at=?
+                WHERE id=?
+                """,
+                (
+                    merged.name,
+                    merged.appearance,
+                    merged.style,
+                    merged.consent_note,
+                    json.dumps(merged.reference_asset_ids),
+                    merged.lora_path,
+                    now,
+                    character_id,
+                ),
+            )
+        return self.get_character(character_id)
+
+    def list_character_versions(self, character_id: str) -> list[dict]:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM character_versions WHERE character_id = ? ORDER BY version DESC",
+                (character_id,),
+            ).fetchall()
+            return [
+                {
+                    "id": r["id"],
+                    "character_id": r["character_id"],
+                    "version": r["version"],
+                    "name": r["name"],
+                    "appearance": r["appearance"],
+                    "style": r["style"],
+                    "reference_asset_ids": json.loads(r["reference_asset_ids"]),
+                    "change_note": r["change_note"],
+                    "created_at": r["created_at"],
+                }
+                for r in rows
+            ]
+
+    def delete_character(self, character_id: str) -> bool:
+        with self._lock, self.conn:
+            cur = self.conn.execute("DELETE FROM characters WHERE id = ?", (character_id,))
+            return cur.rowcount > 0
+
     def _row_to_workflow(self, row: sqlite3.Row) -> WorkflowRun:
         return WorkflowRun(
             id=row["id"],

@@ -64,6 +64,19 @@ class ModelDownloadRequest(BaseModel):
     model_id: str
 
 
+class UpdateCharacterRequest(BaseModel):
+    name: str | None = None
+    consent_note: str | None = None
+    appearance: str | None = None
+    style: str | None = None
+    reference_asset_ids: list[str] | None = None
+    change_note: str = "profile updated"
+
+
+class AddCharacterReferenceRequest(BaseModel):
+    asset_id: str
+
+
 class CreateAgentRequest(BaseModel):
     name: str
     description: str = ""
@@ -480,6 +493,54 @@ def create_app(
             )
         )
         return char.model_dump(mode="json")
+
+    @app.get("/characters/{character_id}", dependencies=[Depends(require_auth)])
+    def get_character(character_id: str) -> dict[str, Any]:
+        c = repo.get_character(character_id)
+        if not c:
+            raise HTTPException(status_code=404, detail="Character not found")
+        return c.model_dump(mode="json")
+
+    @app.put("/characters/{character_id}", dependencies=[Depends(require_auth)])
+    def update_character(character_id: str, body: UpdateCharacterRequest) -> dict[str, Any]:
+        updates = body.model_dump(exclude_none=True)
+        note = updates.pop("change_note", "profile updated")
+        updated = repo.update_character(character_id, updates, change_note=note)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Character not found")
+        return updated.model_dump(mode="json")
+
+    @app.get("/characters/{character_id}/versions", dependencies=[Depends(require_auth)])
+    def list_character_versions(character_id: str) -> list[dict[str, Any]]:
+        if not repo.get_character(character_id):
+            raise HTTPException(status_code=404, detail="Character not found")
+        return repo.list_character_versions(character_id)
+
+    @app.post("/characters/{character_id}/references", dependencies=[Depends(require_auth)])
+    def add_character_reference(
+        character_id: str, body: AddCharacterReferenceRequest
+    ) -> dict[str, Any]:
+        char = repo.get_character(character_id)
+        if not char:
+            raise HTTPException(status_code=404, detail="Character not found")
+        if not repo.get_asset(body.asset_id):
+            raise HTTPException(status_code=404, detail="Reference asset not found")
+        refs = list(char.reference_asset_ids)
+        if body.asset_id not in refs:
+            refs.append(body.asset_id)
+        updated = repo.update_character(
+            character_id,
+            {"reference_asset_ids": refs},
+            change_note=f"added reference {body.asset_id[:8]}",
+        )
+        assert updated is not None
+        return updated.model_dump(mode="json")
+
+    @app.delete("/characters/{character_id}", dependencies=[Depends(require_auth)])
+    def delete_character(character_id: str) -> dict[str, Any]:
+        if not repo.delete_character(character_id):
+            raise HTTPException(status_code=404, detail="Character not found")
+        return {"deleted": True, "id": character_id}
 
     # ---- M3.2 Agent Studio CRUD, memory & execution history ----
     @app.get("/agents", dependencies=[Depends(require_auth)])

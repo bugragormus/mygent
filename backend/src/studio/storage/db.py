@@ -221,6 +221,24 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_agent_executions_agent ON agent_executions(agent_id, created_at);
         """,
     ),
+    (
+        4,
+        """
+        CREATE TABLE IF NOT EXISTS character_versions (
+            id TEXT PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+            version INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            appearance TEXT NOT NULL DEFAULT '',
+            style TEXT NOT NULL DEFAULT '',
+            reference_asset_ids TEXT NOT NULL DEFAULT '[]',
+            change_note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_char_versions ON character_versions(character_id, version);
+        """,
+    ),
 ]
 
 

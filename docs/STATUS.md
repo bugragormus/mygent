@@ -94,8 +94,13 @@ Aktif milestone: **Phase 3 / M3.3 — Intelligent Quality & Revision Engine** (M
 - [x] **PASS** — `MlxVlmReviewer` karakter referans görsel yollarını (`reference_image_paths`) kabul ediyor.
 - [x] **PASS** — `uv run pytest -v`: **`31 passed, 1 skipped, 0 failed in 3.36s`**.
 
-### Phase 3 / M3.4–M3.7
-- M3.4 — Character Engine 2.0: **NOT RUN**
+### Phase 3 / M3.4 — Character Engine 2.0
+- [x] **PASS** — SQLite migration v4 (`character_versions` değişmez sürüm geçmişi).
+- [x] **PASS** — API: `GET/PUT/DELETE /characters/{id}`, `GET /characters/{id}/versions`, `POST /characters/{id}/references`.
+- [x] **PASS** — Gerçek referans PNG yolları `WorkflowEngine` → `MlxVlmReviewer.evaluate(reference_image_paths=...)` ile görsel tutarlılık değerlendirmesine iletiliyor.
+- [x] **PASS** — `uv run pytest -v`: **`32 passed, 1 skipped, 0 failed in 3.58s`**.
+
+### Phase 3 / M3.5–M3.7
 - M3.5 — Project Management & Workflow Foundation: **NOT RUN**
 - M3.6 — Native App Infrastructure: **NOT RUN**
 - M3.7 — Sustained 30-min Validation: **NOT RUN**
