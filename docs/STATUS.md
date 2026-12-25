@@ -1,8 +1,8 @@
 # Status — Local AI Creator Studio
 
 Son güncelleme: 2026-12-25  
-Aktif milestone: **Phase 6.7C.1 COMPLETE — Phase 6.7C.2 için sahip onayı bekleniyor (Option A / B / E)**  
-Test baseline: Backend **`69 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · Boş disk: **`61 GiB`** · Swap: **`5519.19 MB`**
+Aktif milestone: **Phase 6.7C.2 COMPLETE (Option A: zero-download FLUX.2 LoRA training & 4-way inference VERIFIED_REAL)**  
+Test baseline: Backend **`69 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · Release app **`RELEASE_OK`** · Boş disk: **`54.66 GiB`**
 
 ## Cihaz ve Ortam Özeti
 | Bileşen | Değer | Durum |

@@ -1,0 +1,201 @@
+{
+  "phase": "6.7C.2",
+  "selected_path": "Option A (zero-download flux2-klein-4b-q4 via model_path)",
+  "option_b_downloaded": false,
+  "checkpoint_zip": "0000016_checkpoint.zip",
+  "adapter_file": "0000016_adapter.safetensors",
+  "loss_data": {
+    "step_loss": [
+      {
+        "step": 1,
+        "loss": 1.1311137676239014,
+        "time": "2026-12-25 13:03:29"
+      },
+      {
+        "step": 2,
+        "loss": 0.8407176733016968,
+        "time": "2026-12-25 13:03:34"
+      },
+      {
+        "step": 3,
+        "loss": 1.1003775596618652,
+        "time": "2026-12-25 13:03:39"
+      },
+      {
+        "step": 4,
+        "loss": 0.631125807762146,
+        "time": "2026-12-25 13:03:44"
+      },
+      {
+        "step": 5,
+        "loss": 1.0401874780654907,
+        "time": "2026-12-25 13:03:49"
+      },
+      {
+        "step": 6,
+        "loss": 0.8728559017181396,
+        "time": "2026-12-25 13:03:53"
+      },
+      {
+        "step": 7,
+        "loss": 0.7203376293182373,
+        "time": "2026-12-25 13:03:58"
+      },
+      {
+        "step": 8,
+        "loss": 0.6395602822303772,
+        "time": "2026-12-25 13:04:03"
+      },
+      {
+        "step": 9,
+        "loss": 0.6035712957382202,
+        "time": "2026-12-25 13:04:08"
+      },
+      {
+        "step": 10,
+        "loss": 0.7441524863243103,
+        "time": "2026-12-25 13:04:13"
+      },
+      {
+        "step": 11,
+        "loss": 0.6551591157913208,
+        "time": "2026-12-25 13:04:17"
+      },
+      {
+        "step": 12,
+        "loss": 0.7055014967918396,
+        "time": "2026-12-25 13:04:22"
+      },
+      {
+        "step": 13,
+        "loss": 0.6507611274719238,
+        "time": "2026-12-25 13:04:27"
+      },
+      {
+        "step": 14,
+        "loss": 0.7139943838119507,
+        "time": "2026-12-25 13:04:33"
+      },
+      {
+        "step": 15,
+        "loss": 1.097513198852539,
+        "time": "2026-12-25 13:04:38"
+      },
+      {
+        "step": 16,
+        "loss": 1.1205999851226807,
+        "time": "2026-12-25 13:04:43"
+      }
+    ],
+    "batch_loss": [
+      {
+        "step": 0,
+        "loss": 0.9001144170761108,
+        "time": "2026-12-25 13:03:23"
+      },
+      {
+        "step": 16,
+        "loss": 0.8958553075790405,
+        "time": "2026-12-25 13:04:51"
+      }
+    ]
+  },
+  "adapter_validation": {
+    "validation_state": "architecture_validated",
+    "byte_size": 985567,
+    "tensor_count": 20,
+    "lora_pair_count": 10,
+    "ranks": [
+      4
+    ],
+    "convention": "lora_A/lora_B",
+    "dtypes": [
+      "F32"
+    ],
+    "sha256": "9736c847118320c76cd0896b4a41ea873ec2ba39b069ce4160e93667d0262a2b",
+    "header_metadata": {
+      "mflux_version": "0.25.0",
+      "model": "flux2-klein-4b"
+    }
+  },
+  "registry_persistence_verified": true,
+  "inference_cases": [
+    {
+      "label": "baseline_1",
+      "lora_scale": null,
+      "latency_s": 9.59,
+      "peak_mlx_mb": null,
+      "byte_size": 326570,
+      "sha256": "71188933f8e5862faf91f4ac348f0cb82fdefb4b25ad3042c5b5b309f822336f"
+    },
+    {
+      "label": "lora_0.6",
+      "lora_scale": 0.6,
+      "latency_s": 9.57,
+      "peak_mlx_mb": null,
+      "byte_size": 326977,
+      "sha256": "bc5f7da488ef2ea2f3ea2374a392fba360473a844837435eacae3eb83b661542"
+    },
+    {
+      "label": "lora_1.0",
+      "lora_scale": 1.0,
+      "latency_s": 10.19,
+      "peak_mlx_mb": null,
+      "byte_size": 329058,
+      "sha256": "def12fff30de97a75c21e857d4c790d6ee5df74e11ea5dbbaac938dfc64b595b"
+    },
+    {
+      "label": "disabled_again",
+      "lora_scale": null,
+      "latency_s": 9.59,
+      "peak_mlx_mb": null,
+      "byte_size": 326570,
+      "sha256": "9427e49d9cc2a424039ddb0cab4d871f6caea473829fe1dfa8a1d05ba998761e"
+    }
+  ],
+  "pixel_diffs": {
+    "lora_0.6_vs_baseline": {
+      "comparable": true,
+      "width": 512,
+      "height": 512,
+      "mae_rgb_0_255": 0.9777,
+      "rmse_rgb_0_255": 2.2606,
+      "changed_pixel_pct": 70.41
+    },
+    "lora_1.0_vs_baseline": {
+      "comparable": true,
+      "width": 512,
+      "height": 512,
+      "mae_rgb_0_255": 1.7668,
+      "rmse_rgb_0_255": 4.3374,
+      "changed_pixel_pct": 78.82
+    },
+    "lora_1.0_vs_lora_0.6": {
+      "comparable": true,
+      "width": 512,
+      "height": 512,
+      "mae_rgb_0_255": 1.1327,
+      "rmse_rgb_0_255": 2.8427,
+      "changed_pixel_pct": 74.04
+    },
+    "disabled_again_vs_baseline": {
+      "comparable": true,
+      "width": 512,
+      "height": 512,
+      "mae_rgb_0_255": 0.0,
+      "rmse_rgb_0_255": 0.0,
+      "changed_pixel_pct": 0.0
+    }
+  },
+  "training_metrics": {
+    "rc": 0,
+    "duration_s": 115.32,
+    "encode_4_images_s": 7.36,
+    "train_16_steps_s": 88.0,
+    "avg_step_s": 5.53,
+    "disk_before_gib": 60.69,
+    "disk_after_gib": 54.66,
+    "swap_before_mb": 5471.19,
+    "swap_after_mb": 11287.81
+  }
+}

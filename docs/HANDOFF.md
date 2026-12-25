@@ -1,18 +1,20 @@
 # Handoff — MyGent (Local AI Creator Studio)
 
 **Updated:** 2026-12-25  
-**Phase Status:** **Phase 6.7C.1 COMPLETE — awaiting explicit owner choice (A / B / E) before Phase 6.7C.2.**  
+**Phase Status:** **Phase 6.7C.2 COMPLETE (Option A — Zero Downloads)** — awaiting explicit owner approval before Phase 6.7D.  
 **Branch / Remote:** `main` → `https://github.com/bugragormus/mygent.git`
 
-## Phase 6.7C.1 Key Deliverables
-- **Root cause (`docs/phase6/LORA_TRAINING_ROOT_CAUSE.md`):** Found official `model_path` key (`training_spec.py:464`) separate from `model`; confirmed `mflux-train` disables prequantized resolution (`cli/train.py:9-11`) and `ZImageTrainingAdapter` unconditionally requires uncached `ostris/zimage_turbo_training_adapter:zimage_turbo_training_adapter_v2.safetensors` (`340,194,488 B`, Apache-2.0, SHA-256 `20a541d3e016ab8de0da076321b48b6cd9b3ffd072d9df830a068220ab2265f6`), while `Flux2TrainingAdapter` requires **no** assistant LoRA.
-- **Storage audit (`docs/phase6/LORA_ARTIFACT_LICENSE_AUDIT.md`):** Full upstream `Tongyi-MAI/Z-Image-Turbo` is **`30.640 GiB`**, which does **not** safely fit within `61 GiB` free disk while maintaining the `30 GiB` reserve.
-- **Security hardening:** Zero-dependency `safetensors_validator.py` rejects arbitrary bytes, bad headers, truncation, overlapping offsets, unsupported dtypes, unpaired/mixed-rank LoRA tensors, incompatible architectures, full weights, symlinks, and post-registration tampering (`verify_lora_integrity()`).
-- **Dataset immutable versioning:** SQLite v9 `character_dataset_versions`, real PNG/JPEG header dimensions, cross-split duplicate rejection, `train`-only export manifest.
-- **Live Readiness UI:** `GET /training/readiness` wired into `DatasetTrainingStudioView.swift` (`pause_resume_supported=False`).
+## Phase 6.7C.2 Highlights
+- **Selected path:** **Option A** (`flux2-klein-4b-q4` via `model_path`, **0 bytes downloaded**). Option B (`ostris/zimage_turbo_training_adapter`) and Option C were **NOT** downloaded.
+- **Real training:** `rc=0`, **`115.32s`** (`16/16` steps in `88s` @ `5.53s/it`, all finite losses `0.6036–1.1311`, batch `0.9001 → 0.8959`). Disk `60.69 → 54.66 GiB`; swap **`5471.19 → 11287.81 MB` (`+5816.62 MB`)**.
+- **Trained LoRA:** `0000016_adapter.safetensors` (`985,567 B`, `20 tensors`, `10 lora_A/lora_B pairs`, `rank 4`, `F32`, SHA-256 `9736c847118320c76cd0896b4a41ea873ec2ba39b069ce4160e93667d0262a2b`) validated by hardened `safetensors_validator.py` (`architecture_validated`) + SQLite restart persistence verified.
+- **Real 4-way inference (decoded RGB pixels):**
+  - `lora_0.6` vs `baseline_1`: MAE `0.9777` (`70.41%` changed)
+  - `lora_1.0` vs `baseline_1`: MAE `1.7668` (`78.82%` changed)
+  - `disabled_again` vs `baseline_1`: **MAE `0.0000` (`0.00%` changed — exact pixel identity)**
 
-## Tests & Hardware Baseline
-- **Backend pytest:** `69 passed, 1 skipped, 1 warning in 19.57s`
-- **Swift tests:** `5 passed, 0 failed`
-- **Disk / Swap:** `61 GiB` free / `5519.19 MB` swap used (0 active heavy processes)
-- **Next action:** Owner chooses Option **A** (zero-download FLUX.2 `model_path` smoke test), **B** (`324.4 MiB` assistant LoRA for Z-Image `model_path`), or **E** (defer training).
+## Tests & Build
+- Backend pytest: `69 passed, 1 skipped, 1 warning`
+- Swift tests: `5 passed, 0 failed`
+- Release bundle: `dist/Local AI Creator Studio.app` (`RELEASE_OK`)
+- Key reports: `docs/phase6/PHASE67C2_ACCEPTANCE_REPORT.md`, `docs/phase6/LORA_TRAINING_SMOKE_TEST.md`, `docs/phase6/LORA_INFERENCE_VERIFICATION.md`
