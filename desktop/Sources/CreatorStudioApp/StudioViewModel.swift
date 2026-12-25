@@ -656,6 +656,10 @@ public final class StudioViewModel: ObservableObject {
         return decoded
     }
 
+    public func makeClient() -> APIClient? {
+        try? APIClient(baseURLString: serverURL, token: sessionToken)
+    }
+
     public func upscaleAsset(
         assetID: String,
         resolution: Int,

@@ -1,0 +1,86 @@
+{
+  "phase": "6.7B",
+  "priority": "A",
+  "prompt": "fictional young woman with auburn bob hair and green eyes, wearing an emerald green jacket, standing in a sunlit botanical greenhouse, editorial medium portrait, photorealistic",
+  "synthetic_references": [
+    {
+      "file": "ref_01.png",
+      "seed": 7101,
+      "prompt": "mygent_mila, fictional young woman with auburn bob hair, green eyes, wearing a navy wool sweater, neutral studio backdrop, front portrait, photorealistic",
+      "latency_s": 21.21,
+      "peak_mlx_mb": null,
+      "byte_size": 342964,
+      "sha256": "812a3ae82f5f6c45b3f2b37966f3ef74dea5ac486a3dd01563199010c252f9bc"
+    },
+    {
+      "file": "ref_02.png",
+      "seed": 7102,
+      "prompt": "mygent_mila, fictional young woman with auburn bob hair, green eyes, wearing a navy wool sweater, soft daylight, three-quarter portrait, indoor cafe background",
+      "latency_s": 21.81,
+      "peak_mlx_mb": null,
+      "byte_size": 344061,
+      "sha256": "96fe03e3ababd7e6c31260aedd65faf5feff5177f9ca488ee5e84a8ba4beff75"
+    }
+  ],
+  "swap_before_mb": 5037.81,
+  "swap_after_mb": 5639.19,
+  "results": [
+    {
+      "case": "prompt_only",
+      "model_id": "flux2-klein-4b-q4",
+      "model_revision": "794cd159538149ad9830848508c31f0ea7088e58",
+      "pinned_local_snapshot": true,
+      "reference_count": 0,
+      "reference_files": [],
+      "seed": 7201,
+      "steps": 4,
+      "size": "512x512",
+      "offline_env": true,
+      "latency_s": 9.78,
+      "peak_mlx_mb": 3358.7,
+      "byte_size": 447997,
+      "sha256": "cbf1e946c2fde62628cc16fe0ae924e5a7654092a24cb861c88b825076664364",
+      "output_file": "prompt_only.png"
+    },
+    {
+      "case": "single_ref",
+      "model_id": "flux2-klein-4b-q4",
+      "model_revision": "794cd159538149ad9830848508c31f0ea7088e58",
+      "pinned_local_snapshot": true,
+      "reference_count": 1,
+      "reference_files": [
+        "ref_01.png"
+      ],
+      "seed": 7201,
+      "steps": 4,
+      "size": "512x512",
+      "offline_env": true,
+      "latency_s": 14.73,
+      "peak_mlx_mb": 3471.4,
+      "byte_size": 448579,
+      "sha256": "e5714181275dc60f3e16a06645a6a2d42623a780ea2fb435e3d794dff45ea8d1",
+      "output_file": "single_ref.png"
+    },
+    {
+      "case": "multi_ref_2",
+      "model_id": "flux2-klein-4b-q4",
+      "model_revision": "794cd159538149ad9830848508c31f0ea7088e58",
+      "pinned_local_snapshot": true,
+      "reference_count": 2,
+      "reference_files": [
+        "ref_01.png",
+        "ref_02.png"
+      ],
+      "seed": 7201,
+      "steps": 4,
+      "size": "512x512",
+      "offline_env": true,
+      "latency_s": 20.5,
+      "peak_mlx_mb": 3594.2,
+      "byte_size": 436815,
+      "sha256": "3900418c41a5fc74c1a73972e94a11d7e422968dc421d0005337e078f9c1cb8a",
+      "output_file": "multi_ref_2.png"
+    }
+  ],
+  "limitation_note": "Visual identity consistency is subjective and not numerically guaranteed by FLUX.2 Klein 4B reference conditioning. Human visual comparison of the generated images is required."
+}

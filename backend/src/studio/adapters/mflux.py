@@ -95,13 +95,23 @@ class MfluxAdapter:
         output_path: Path,
         *,
         source_image_path: Path | None = None,
+        reference_image_paths: list[Path] | None = None,
+        lora_paths: list[Path] | None = None,
+        lora_scales: list[float] | None = None,
         resolve_executable: bool = True,
     ) -> tuple[list[str], bool]:
         """Build an exact allowlisted CLI command for the model's architecture.
 
         Returns (command_list, used_pinned_local_snapshot).
         """
-        is_edit = source_image_path is not None
+        edit_paths: list[Path] = []
+        if source_image_path is not None:
+            edit_paths.append(source_image_path)
+        if reference_image_paths:
+            for rp in reference_image_paths:
+                if rp not in edit_paths:
+                    edit_paths.append(rp)
+        is_edit = bool(edit_paths)
         required_cap = "image-edit" if is_edit else "text-to-image"
         route = get_route(model.architecture)
         if route is None:
@@ -159,8 +169,12 @@ class MfluxAdapter:
         ]
         if request.negative_prompt:
             cmd.extend(["--negative-prompt", request.negative_prompt])
-        if is_edit and source_image_path is not None:
-            cmd.extend(["--image-paths", str(source_image_path)])
+        if is_edit and edit_paths:
+            cmd.extend(["--image-paths", *[str(p) for p in edit_paths]])
+        if lora_paths:
+            cmd.extend(["--lora-paths", *[str(p) for p in lora_paths]])
+            if lora_scales:
+                cmd.extend(["--lora-scales", *[f"{float(s):.2f}" for s in lora_scales]])
         return cmd, is_pinned_local
 
     def generate(
@@ -170,6 +184,9 @@ class MfluxAdapter:
         output_path: Path,
         *,
         source_image_path: Path | None = None,
+        reference_image_paths: list[Path] | None = None,
+        lora_paths: list[Path] | None = None,
+        lora_scales: list[float] | None = None,
         progress_cb: Callable[[float | None], None] | None = None,
         cancel_event: threading.Event | None = None,
         timeout_s: int = 600,
@@ -179,6 +196,9 @@ class MfluxAdapter:
             request,
             output_path,
             source_image_path=source_image_path,
+            reference_image_paths=reference_image_paths,
+            lora_paths=lora_paths,
+            lora_scales=lora_scales,
             resolve_executable=True,
         )
         output_path.parent.mkdir(parents=True, exist_ok=True)

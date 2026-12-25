@@ -365,6 +365,67 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_audio_assets_project ON audio_assets(project_id);
         """,
     ),
+    (
+        8,
+        """
+        CREATE TABLE IF NOT EXISTS lora_adapters (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            version INTEGER NOT NULL DEFAULT 1,
+            file_path TEXT NOT NULL,
+            byte_size INTEGER NOT NULL,
+            sha256 TEXT NOT NULL,
+            adapter_format TEXT NOT NULL DEFAULT 'safetensors',
+            base_model_id TEXT NOT NULL,
+            base_architecture TEXT NOT NULL,
+            base_revision TEXT NOT NULL DEFAULT 'unpinned',
+            trigger_tokens_json TEXT NOT NULL DEFAULT '[]',
+            recommended_strength REAL NOT NULL DEFAULT 0.8,
+            license TEXT NOT NULL DEFAULT 'unknown',
+            commercial_allowed INTEGER NOT NULL DEFAULT 0,
+            dataset_id TEXT,
+            character_id TEXT REFERENCES characters(id) ON DELETE SET NULL,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            archived INTEGER NOT NULL DEFAULT 0,
+            metadata_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS character_datasets (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            character_id TEXT REFERENCES characters(id) ON DELETE SET NULL,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            trigger_token TEXT NOT NULL DEFAULT '',
+            version INTEGER NOT NULL DEFAULT 1,
+            rights_confirmed INTEGER NOT NULL DEFAULT 0,
+            rights_note TEXT NOT NULL DEFAULT '',
+            commercial_allowed INTEGER NOT NULL DEFAULT 0,
+            archived INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS character_dataset_items (
+            id TEXT PRIMARY KEY,
+            dataset_id TEXT NOT NULL REFERENCES character_datasets(id) ON DELETE CASCADE,
+            asset_id TEXT REFERENCES assets(id) ON DELETE SET NULL,
+            image_path TEXT NOT NULL,
+            sha256 TEXT NOT NULL,
+            width INTEGER NOT NULL DEFAULT 0,
+            height INTEGER NOT NULL DEFAULT 0,
+            caption TEXT NOT NULL DEFAULT '',
+            split TEXT NOT NULL DEFAULT 'train',
+            excluded INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_dataset_items_ds ON character_dataset_items(dataset_id, split);
+        """,
+    ),
 ]
 
 

@@ -55,11 +55,23 @@ class MockAdapter:
         output_path: Path,
         *,
         source_image_path: Path | None = None,
+        reference_image_paths: list[Path] | None = None,
+        lora_paths: list[Path] | None = None,
+        lora_scales: list[float] | None = None,
         progress_cb: Callable[[float | None], None] | None = None,
         cancel_event: threading.Event | None = None,
         timeout_s: int = 60,
     ) -> GenerationResult:
-        self.calls.append({"model_id": model.id, "prompt": request.prompt, "seed": request.seed})
+        self.calls.append(
+            {
+                "model_id": model.id,
+                "prompt": request.prompt,
+                "seed": request.seed,
+                "reference_count": len(reference_image_paths or []),
+                "lora_count": len(lora_paths or []),
+                "lora_scales": list(lora_scales or []),
+            }
+        )
         steps = 4
         for i in range(1, steps + 1):
             if cancel_event and cancel_event.is_set():

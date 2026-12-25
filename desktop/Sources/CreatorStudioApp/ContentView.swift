@@ -10,6 +10,7 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
     case workflows
     case enhancement
     case audio
+    case datasets
     case quality
     case models
     case assets
@@ -28,6 +29,7 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
         case .workflows: return AppStrings.t("Workflows", tr: "İş Akışları")
         case .enhancement: return AppStrings.t("Enhancement", tr: "İyileştirme")
         case .audio: return AppStrings.t("Audio Studio", tr: "Ses Stüdyosu")
+        case .datasets: return AppStrings.t("Datasets & LoRA", tr: "Veri Seti & LoRA")
         case .quality: return AppStrings.t("Quality Lab", tr: "Kalite Lab")
         case .models: return AppStrings.t("Model Hub", tr: "Model Merkezi")
         case .assets: return AppStrings.t("Assets", tr: "Görseller")
@@ -46,6 +48,7 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
         case .workflows: return "point.3.connected.trianglepath.dotted"
         case .enhancement: return "wand.and.stars"
         case .audio: return "waveform"
+        case .datasets: return "folder.badge.person.crop"
         case .quality: return "checkmark.seal"
         case .models: return "shippingbox"
         case .assets: return "square.grid.2x2"
@@ -106,6 +109,7 @@ public struct ContentView: View {
                     sidebarRow(.workflows)
                     sidebarRow(.enhancement)
                     sidebarRow(.audio)
+                    sidebarRow(.datasets)
                     sidebarRow(.quality)
                     sidebarRow(.models)
                 }
@@ -218,6 +222,8 @@ public struct ContentView: View {
             EnhancementStudioView(vm: vm)
         case .audio:
             AudioStudioView(vm: vm)
+        case .datasets:
+            DatasetTrainingStudioView(vm: vm)
         case .quality:
             QualityLabView(vm: vm)
         case .models:

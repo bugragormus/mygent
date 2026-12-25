@@ -1,0 +1,89 @@
+{
+  "phase": "6.7B",
+  "priority": "D",
+  "model_id": "z-image-turbo-q4",
+  "config": {
+    "model": "z-image-turbo",
+    "data": "/Users/bugragormus/Desktop/business/mygent/outputs/phase67b/refs",
+    "seed": 7301,
+    "steps": 9,
+    "guidance": 0.0,
+    "quantize": 4,
+    "max_resolution": 512,
+    "low_ram": true,
+    "training_loop": {
+      "num_epochs": 4,
+      "batch_size": 1,
+      "timestep_low": 4,
+      "timestep_high": 9
+    },
+    "optimizer": {
+      "name": "AdamW",
+      "learning_rate": 0.0001
+    },
+    "checkpoint": {
+      "save_frequency": 16,
+      "output_path": "/Users/bugragormus/Desktop/business/mygent/outputs/phase67b/train_smoke"
+    },
+    "monitoring": {
+      "preview_width": 512,
+      "preview_height": 512,
+      "plot_frequency": 16,
+      "generate_image_frequency": 9999
+    },
+    "lora_layers": {
+      "targets": [
+        {
+          "module_path": "layers.{block}.attention.to_q",
+          "blocks": {
+            "start": 0,
+            "end": 30
+          },
+          "rank": 4
+        },
+        {
+          "module_path": "layers.{block}.attention.to_k",
+          "blocks": {
+            "start": 0,
+            "end": 30
+          },
+          "rank": 4
+        },
+        {
+          "module_path": "layers.{block}.attention.to_v",
+          "blocks": {
+            "start": 0,
+            "end": 30
+          },
+          "rank": 4
+        },
+        {
+          "module_path": "layers.{block}.attention.to_out.0",
+          "blocks": {
+            "start": 0,
+            "end": 30
+          },
+          "rank": 4
+        }
+      ]
+    }
+  },
+  "command_flags": [
+    "--low-ram",
+    "--mlx-cache-limit-gb",
+    "8",
+    "--vae-tiling"
+  ],
+  "offline_env": true,
+  "returncode": 1,
+  "aborted_reason": null,
+  "duration_s": 5.01,
+  "disk_before_gib": 64.25,
+  "disk_after_gib": 64.27,
+  "swap_before_mb": 5639.19,
+  "swap_after_mb": 5639.19,
+  "peak_swap_mb": 5639.19,
+  "monitor_sample_count": 1,
+  "produced_adapters": [],
+  "log_tail": "  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/mflux/models/common/weights/loading/weight_loader.py\", line 67, in load\n    root_path = PathResolution.resolve(\n                ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/mflux/models/common/resolution/path_resolution.py\", line 39, in resolve\n    return PathResolution._execute(rule.action, path, patterns, saved_subdirs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/mflux/models/common/resolution/path_resolution.py\", line 108, in _execute\n    snapshot_download(repo_id=path, allow_patterns=allow_patterns, revision=ModelRevisions.get(path))\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py\", line 89, in _inner_fn\n    return fn(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/huggingface_hub/utils/_http.py\", line 266, in _inner\n    return fn(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/huggingface_hub/_snapshot_download.py\", line 403, in snapshot_download\n    for f in api.list_repo_tree(repo_id=repo_id, recursive=True, revision=commit_hash, repo_type=repo_type)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/huggingface_hub/hf_api.py\", line 4103, in list_repo_tree\n    for path_info in paginate(path=tree_url, headers=headers, params={\"recursive\": recursive, \"expand\": expand}):\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/huggingface_hub/utils/_pagination.py\", line 36, in paginate\n    r = session.get(path, params=params, headers=headers, timeout=timeout)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/httpx/_client.py\", line 1053, in get\n    return self.request(\n           ^^^^^^^^^^^^^\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/httpx/_client.py\", line 825, in request\n    return self.send(request, auth=auth, follow_redirects=follow_redirects)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/httpx/_client.py\", line 914, in send\n    response = self._send_handling_auth(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/httpx/_client.py\", line 942, in _send_handling_auth\n    response = self._send_handling_redirects(\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/httpx/_client.py\", line 977, in _send_handling_redirects\n    hook(request)\n  File \"/Users/bugragormus/.local/share/uv/tools/mflux/lib/python3.12/site-packages/huggingface_hub/utils/_http.py\", line 284, in hf_request_event_hook\n    raise OfflineModeIsEnabled(\nhuggingface_hub.errors.OfflineModeIsEnabled: Cannot reach https://huggingface.co/api/models/Tongyi-MAI/Z-Image-Turbo/tree/f332072aa78be7aecdf3ee76d5c247082da564a6?recursive=true&expand=false: offline mode is enabled. To disable it, please unset the `HF_HUB_OFFLINE` environment variable."
+}

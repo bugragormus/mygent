@@ -412,4 +412,36 @@ public actor APIClient {
             throw APIError.httpStatus(http.statusCode, String(text.prefix(240)))
         }
     }
+
+    // MARK: - Phase 6.7B: LoRA Registry & Dataset Studio
+
+    public func listLoras(includeArchived: Bool = false) async throws -> [LoraAdapterRecord] {
+        try await request("GET", path: "/loras?include_archived=\(includeArchived)")
+    }
+
+    public func deleteLora(_ id: String) async throws {
+        try await requestDelete(path: "/loras/\(id)")
+    }
+
+    public func listDatasets() async throws -> [DatasetRecord] {
+        try await request("GET", path: "/datasets")
+    }
+
+    public func createDataset(name: String, triggerToken: String, rightsConfirmed: Bool) async throws -> DatasetRecord {
+        struct Body: Encodable {
+            let name: String
+            let trigger_token: String
+            let rights_confirmed: Bool
+        }
+        return try await request("POST", path: "/datasets", body: Body(name: name, trigger_token: triggerToken, rights_confirmed: rightsConfirmed))
+    }
+
+    public func listDatasetItems(datasetID: String) async throws -> [DatasetItemRecord] {
+        try await request("GET", path: "/datasets/\(datasetID)/items")
+    }
+
+    public func captionDatasetItem(datasetID: String, itemID: String) async throws -> CaptionResponse {
+        struct Body: Encodable {}
+        return try await request("POST", path: "/datasets/\(datasetID)/items/\(itemID)/caption", body: Body())
+    }
 }

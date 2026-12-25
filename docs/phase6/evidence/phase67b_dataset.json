@@ -1,0 +1,24 @@
+{
+  "phase": "6.7B",
+  "priority": "C",
+  "dataset_name": "Mila Synthetic Smoke Dataset",
+  "initial_version": 1,
+  "final_version": 6,
+  "splits": {
+    "train": 3,
+    "validation": 1,
+    "held_out_eval": 0
+  },
+  "item_count": 4,
+  "duplicate_sha256_rejected": true,
+  "vlm_caption_model": "qwen2.5-vl-7b-4bit",
+  "vlm_caption_revision": "fdcc572e8b05ba9daeaf71be8c9e4267c826ff9b",
+  "vlm_caption_latency_s": 7.36,
+  "vlm_generated_caption_sample": "mygent_mila, The image features a person with shoulder-length auburn hair, wearing a dark blue, textured sweater. The individual is positioned centrally, facing the camera directly, with a neutral expression. The lighting is soft and even, highlighting the subject's features without harsh shadows. The background is a plain, light gray, ensuring the focus remains on the person. The camera framing is a close-up, capturing the upper body and face, with a slight crop that emphasizes the subject's at",
+  "synthetic_dataset_files": [
+    "ref_01.png",
+    "ref_02.png",
+    "ref_03.png",
+    "ref_04.png"
+  ]
+}

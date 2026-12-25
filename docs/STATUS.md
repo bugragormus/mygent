@@ -1,7 +1,8 @@
 # Status — Local AI Creator Studio
 
 Son güncelleme: 2026-12-25  
-Aktif milestone: **Phase 5 (P5.0–P5.6) — TAMAMLANDI** (Phase 6 için kullanıcı onayı bekleniyor; Phase 4.1 etkileşimli görsel onay bekliyor)
+Aktif milestone: **Phase 6.7B (Priorities A–C COMPLETE; Priority D blocked on unapproved Hugging Face downloads)**  
+Test baseline: Backend **`67 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · Release app **`RELEASE_OK`** · Boş disk: **`64.27 GiB`**
 
 ## Cihaz ve Ortam Özeti
 | Bileşen | Değer | Durum |

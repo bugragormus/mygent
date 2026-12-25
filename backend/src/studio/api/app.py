@@ -7,15 +7,17 @@ import json
 import logging
 import re
 import secrets
+import shutil
 import subprocess
 import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from studio import __version__
 from studio.adapters.base import ImageAdapter
@@ -243,6 +245,63 @@ def _build_adapter(settings: Settings) -> ImageAdapter:
     if settings.worker_mode == "mock":
         return MockAdapter()
     return MfluxAdapter()
+
+
+class RegisterLoraRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = ""
+    version: int = Field(default=1, ge=1)
+    file_path: str = Field(min_length=1)
+    base_model_id: str = Field(min_length=1)
+    base_architecture: str = Field(min_length=1)
+    base_revision: str = "unpinned"
+    trigger_tokens: list[str] = Field(default_factory=list)
+    recommended_strength: float = Field(default=0.8, ge=0.0, le=2.0)
+    license: str = "unknown"
+    commercial_allowed: bool = False
+    dataset_id: str | None = None
+    character_id: str | None = None
+    project_id: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class UpdateLoraRequest(BaseModel):
+    character_id: str | None = None
+    project_id: str | None = None
+    recommended_strength: float | None = Field(default=None, ge=0.0, le=2.0)
+    trigger_tokens: list[str] | None = None
+    archived: bool | None = None
+
+
+class CreateDatasetRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = ""
+    character_id: str | None = None
+    project_id: str | None = None
+    trigger_token: str = ""
+    rights_confirmed: bool = False
+    rights_note: str = ""
+    commercial_allowed: bool = False
+
+
+class AddDatasetItemRequest(BaseModel):
+    image_path: str = Field(min_length=1)
+    asset_id: str | None = None
+    width: int = Field(default=0, ge=0)
+    height: int = Field(default=0, ge=0)
+    caption: str = ""
+    split: str = "train"
+
+
+class UpdateDatasetItemRequest(BaseModel):
+    caption: str | None = None
+    split: str | None = None
+    excluded: bool | None = None
+
+
+class CaptionDatasetItemRequest(BaseModel):
+    trigger_token: str = ""
+    extra_instruction: str = ""
 
 
 def create_app(
@@ -1544,6 +1603,170 @@ def create_app(
             }
         )
         return {"assembled": assembled, "segment_ids": seg_ids}
+
+    # --- Phase 6.7B: LoRA Registry (Priority B) & Dataset Studio (Priority C) ---
+
+    @app.get("/loras", dependencies=[Depends(require_auth)])
+    def list_loras(include_archived: bool = False) -> list[dict[str, Any]]:
+        return repo.lora.list_loras(include_archived=include_archived)
+
+    @app.post("/loras", dependencies=[Depends(require_auth)], status_code=201)
+    def register_lora(body: RegisterLoraRequest) -> dict[str, Any]:
+        try:
+            return repo.lora.register_lora(body.model_dump())
+        except (ValueError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/loras/{lora_id}", dependencies=[Depends(require_auth)])
+    def get_lora(lora_id: str) -> dict[str, Any]:
+        rec = repo.lora.get_lora(lora_id)
+        if not rec:
+            raise HTTPException(status_code=404, detail="LoRA adapter not found")
+        return rec
+
+    @app.patch("/loras/{lora_id}", dependencies=[Depends(require_auth)])
+    def update_lora(lora_id: str, body: UpdateLoraRequest) -> dict[str, Any]:
+        if not repo.lora.get_lora(lora_id):
+            raise HTTPException(status_code=404, detail="LoRA adapter not found")
+        if body.archived is not None:
+            repo.lora.archive_lora(lora_id, body.archived)
+        updated = repo.lora.update_lora_assignment(
+            lora_id,
+            character_id=body.character_id,
+            project_id=body.project_id,
+            recommended_strength=body.recommended_strength,
+            trigger_tokens=body.trigger_tokens,
+        )
+        return updated  # type: ignore[return-value]
+
+    @app.delete("/loras/{lora_id}", dependencies=[Depends(require_auth)])
+    def delete_lora(lora_id: str) -> dict[str, Any]:
+        try:
+            ok = repo.lora.delete_lora(lora_id)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "ADAPTER_IN_USE", "message": str(exc)},
+            ) from exc
+        if not ok:
+            raise HTTPException(status_code=404, detail="LoRA adapter not found")
+        return {"deleted": True, "id": lora_id}
+
+    @app.get("/datasets", dependencies=[Depends(require_auth)])
+    def list_datasets() -> list[dict[str, Any]]:
+        return repo.lora.list_datasets()
+
+    @app.post("/datasets", dependencies=[Depends(require_auth)], status_code=201)
+    def create_dataset(body: CreateDatasetRequest) -> dict[str, Any]:
+        return repo.lora.create_dataset(body.model_dump())
+
+    @app.get("/datasets/{dataset_id}", dependencies=[Depends(require_auth)])
+    def get_dataset(dataset_id: str) -> dict[str, Any]:
+        ds = repo.lora.get_dataset(dataset_id)
+        if not ds:
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        return ds
+
+    @app.get("/datasets/{dataset_id}/items", dependencies=[Depends(require_auth)])
+    def list_dataset_items(dataset_id: str) -> list[dict[str, Any]]:
+        if not repo.lora.get_dataset(dataset_id):
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        return repo.lora.list_dataset_items(dataset_id)
+
+    @app.post("/datasets/{dataset_id}/items", dependencies=[Depends(require_auth)], status_code=201)
+    def add_dataset_item(dataset_id: str, body: AddDatasetItemRequest) -> dict[str, Any]:
+        if not repo.lora.get_dataset(dataset_id):
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        try:
+            return repo.lora.add_dataset_item(dataset_id, body.model_dump())
+        except (ValueError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.patch("/datasets/{dataset_id}/items/{item_id}", dependencies=[Depends(require_auth)])
+    def update_dataset_item(dataset_id: str, item_id: str, body: UpdateDatasetItemRequest) -> dict[str, Any]:
+        try:
+            updated = repo.lora.update_dataset_item(
+                dataset_id,
+                item_id,
+                caption=body.caption,
+                split=body.split,
+                excluded=body.excluded,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not updated:
+            raise HTTPException(status_code=404, detail="Dataset item not found")
+        return updated
+
+    @app.post("/datasets/{dataset_id}/items/{item_id}/caption", dependencies=[Depends(require_auth)])
+    def caption_dataset_item(dataset_id: str, item_id: str, body: CaptionDatasetItemRequest) -> dict[str, Any]:
+        import subprocess
+        import time as _time
+        from studio.adapters.routing import resolve_cached_snapshot
+
+        ds = repo.lora.get_dataset(dataset_id)
+        if not ds:
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        item = repo.lora.get_dataset_item(dataset_id, item_id)
+        if not item:
+            raise HTTPException(status_code=404, detail="Dataset item not found")
+        img_path = Path(item["image_path"])
+        if not img_path.exists():
+            raise HTTPException(status_code=404, detail=f"Image file missing: {img_path}")
+        vlm_model = repo.get_model("qwen2.5-vl-7b-4bit")
+        if not vlm_model:
+            raise HTTPException(status_code=503, detail="qwen2.5-vl-7b-4bit model not registered")
+        snap = resolve_cached_snapshot(vlm_model.repo, vlm_model.revision)
+        if snap is None:
+            raise HTTPException(status_code=503, detail="qwen2.5-vl-7b-4bit snapshot not installed locally")
+        trigger = (body.trigger_token or ds.get("trigger_token") or "").strip()
+        prompt = (
+            "Write a concise single-paragraph training caption describing the subject, "
+            "appearance, outfit, pose, lighting, camera framing, and background of this image. "
+            "Do not speculate about identity or add preamble."
+        )
+        if body.extra_instruction.strip():
+            prompt += " " + body.extra_instruction.strip()
+        exe = shutil.which("mlx_vlm.generate") or str(Path.home() / ".local" / "bin" / "mlx_vlm.generate")
+        cmd = [
+            exe,
+            "--model",
+            str(snap),
+            "--max-tokens",
+            "140",
+            "--temp",
+            "0.2",
+            "--image",
+            str(img_path),
+            "--prompt",
+            prompt,
+        ]
+        t0 = _time.monotonic()
+        with scheduler.acquire_heavy_slot(owner=f"vlm-caption:{item_id[:8]}"):
+            proc = subprocess.run(cmd, shell=False, capture_output=True, text=True, timeout=180)
+        elapsed_s = round(_time.monotonic() - t0, 2)
+        if proc.returncode != 0:
+            raise HTTPException(
+                status_code=502,
+                detail={"code": "VLM_CAPTION_FAILED", "message": (proc.stderr or proc.stdout)[-500:]},
+            )
+        raw = (proc.stdout or "").strip()
+        # Strip mlx_vlm header/footer markers cleanly
+        marker = "==========\n"
+        if marker in raw:
+            parts = raw.split(marker)
+            raw = parts[1].strip() if len(parts) > 1 else parts[-1].strip()
+        if "Prompt:" in raw and "\n\n" in raw:
+            raw = raw.split("\n\n", 1)[-1].strip()
+        caption_text = f"{trigger}, {raw}" if trigger and trigger not in raw else raw
+        updated = repo.lora.update_dataset_item(dataset_id, item_id, caption=caption_text)
+        return {
+            "item": updated,
+            "caption": caption_text,
+            "model_id": vlm_model.id,
+            "model_revision": vlm_model.revision,
+            "inference_s": elapsed_s,
+        }
 
     @app.get("/events", dependencies=[Depends(require_auth)])
     async def event_stream(request: Request) -> StreamingResponse:

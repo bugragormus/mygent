@@ -14,6 +14,7 @@ from studio.adapters.routing import get_route
 from studio.config import Settings
 from studio.domain.models import (
     Asset,
+    CommercialStatus,
     GenerationRequest,
     Job,
     JobStatus,
@@ -144,7 +145,8 @@ class Scheduler:
         model = self.repo.get_model(request.model_id)
         if model is None:
             raise AdmissionError("MODEL_UNAVAILABLE", f"Model '{request.model_id}' not found.")
-        required_cap = "image-edit" if request.source_asset_id else "text-to-image"
+        needs_edit = bool(request.source_asset_id or request.reference_asset_ids)
+        required_cap = "image-edit" if needs_edit else "text-to-image"
         if required_cap not in model.capabilities:
             raise AdmissionError(
                 "UNSUPPORTED_CAPABILITY",
@@ -167,16 +169,38 @@ class Scheduler:
                 "CONSTRAINT_EXCEEDED",
                 f"steps={request.steps} exceeds safe limit {route.max_steps} for '{model.id}'.",
             )
-        if request.source_asset_id:
-            if not route.edit_executable:
+        if needs_edit and not route.edit_executable:
+            raise AdmissionError(
+                "UNSUPPORTED_CAPABILITY",
+                f"Model architecture '{model.architecture}' does not support image-edit.",
+            )
+        if request.source_asset_id and self.repo.get_asset(request.source_asset_id) is None:
+            raise AdmissionError(
+                "SOURCE_ASSET_NOT_FOUND",
+                f"Source asset '{request.source_asset_id}' not found.",
+            )
+        for rid in request.reference_asset_ids:
+            if self.repo.get_asset(rid) is None:
                 raise AdmissionError(
-                    "UNSUPPORTED_CAPABILITY",
-                    f"Model architecture '{model.architecture}' does not support image-edit.",
+                    "REFERENCE_ASSET_NOT_FOUND",
+                    f"Reference asset '{rid}' not found.",
                 )
-            if self.repo.get_asset(request.source_asset_id) is None:
+        if request.lora_id:
+            lora = self.repo.lora.get_lora(request.lora_id)
+            if lora is None or lora["archived"]:
                 raise AdmissionError(
-                    "SOURCE_ASSET_NOT_FOUND",
-                    f"Source asset '{request.source_asset_id}' not found.",
+                    "LORA_NOT_FOUND",
+                    f"LoRA adapter '{request.lora_id}' not found or archived.",
+                )
+            if lora["base_architecture"] != model.architecture:
+                raise AdmissionError(
+                    "LORA_INCOMPATIBLE",
+                    f"LoRA '{lora['name']}' targets '{lora['base_architecture']}', not '{model.architecture}'.",
+                )
+            if not Path(lora["file_path"]).exists():
+                raise AdmissionError(
+                    "LORA_FILE_MISSING",
+                    f"LoRA adapter file missing: {lora['file_path']}",
                 )
         avail_gb = free_disk_gb(self.settings.assets_dir)
         if avail_gb < self.settings.min_free_disk_gb:
@@ -253,13 +277,48 @@ class Scheduler:
                     self.events.publish("job_updated", updated.model_dump(mode="json"))
 
             source_path: Path | None = None
+            reference_paths: list[Path] = []
             parent_ids: list[str] = []
+            inherited_status = model.commercial_status
             if req.source_asset_id:
                 src_asset = self.repo.get_asset(req.source_asset_id)
                 if src_asset is None:
                     raise AdapterError("SOURCE_ASSET_NOT_FOUND", f"Source asset '{req.source_asset_id}' not found.")
                 source_path = safe_resolve(self.settings.assets_dir, src_asset.relative_path)
-                parent_ids = [src_asset.id]
+                parent_ids.append(src_asset.id)
+                if src_asset.commercial_status != CommercialStatus.ALLOWED:
+                    inherited_status = src_asset.commercial_status
+            for rid in req.reference_asset_ids:
+                ref_asset = self.repo.get_asset(rid)
+                if ref_asset is None:
+                    raise AdapterError("REFERENCE_ASSET_NOT_FOUND", f"Reference asset '{rid}' not found.")
+                reference_paths.append(safe_resolve(self.settings.assets_dir, ref_asset.relative_path))
+                if ref_asset.id not in parent_ids:
+                    parent_ids.append(ref_asset.id)
+                if ref_asset.commercial_status != CommercialStatus.ALLOWED:
+                    inherited_status = ref_asset.commercial_status
+
+            lora_paths: list[Path] = []
+            lora_scales: list[float] = []
+            lora_meta: dict[str, Any] | None = None
+            if req.lora_id:
+                lora = self.repo.lora.get_lora(req.lora_id)
+                if lora is None or lora["archived"]:
+                    raise AdapterError("LORA_NOT_FOUND", f"LoRA adapter '{req.lora_id}' not found or archived.")
+                lp = Path(lora["file_path"])
+                if not lp.exists():
+                    raise AdapterError("LORA_FILE_MISSING", f"LoRA adapter file missing: {lp}")
+                lora_paths.append(lp)
+                lora_scales.append(float(req.lora_scale))
+                lora_meta = {
+                    "id": lora["id"],
+                    "name": lora["name"],
+                    "version": lora["version"],
+                    "sha256": lora["sha256"],
+                    "scale": float(req.lora_scale),
+                }
+                if not lora["commercial_allowed"]:
+                    inherited_status = CommercialStatus.RESEARCH_ONLY
 
             with self.acquire_heavy_slot(cancel_event, owner=f"job:{job.id[:8]}"):
                 self.adapter.load(model)
@@ -268,10 +327,19 @@ class Scheduler:
                     req,
                     out_path,
                     source_image_path=source_path,
+                    reference_image_paths=reference_paths or None,
+                    lora_paths=lora_paths or None,
+                    lora_scales=lora_scales or None,
                     progress_cb=on_progress,
                     cancel_event=cancel_event,
                     timeout_s=self.settings.max_job_timeout_s,
                 )
+
+            params = dict(result.params)
+            if req.reference_asset_ids:
+                params["reference_asset_ids"] = list(req.reference_asset_ids)
+            if lora_meta:
+                params["lora"] = lora_meta
 
             asset = Asset(
                 id=asset_id,
@@ -289,9 +357,9 @@ class Scheduler:
                 seed=req.seed,
                 model_id=model.id,
                 model_revision=model.revision,
-                params=result.params,
+                params=params,
                 synthetic_label=True,
-                commercial_status=model.commercial_status,
+                commercial_status=inherited_status,
                 approved=False,
             )
             self.repo.create_asset(asset)

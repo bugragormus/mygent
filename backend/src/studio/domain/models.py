@@ -133,6 +133,9 @@ class GenerationRequest(BaseModel):
     character_id: str | None = None
     workflow_run_id: str | None = None
     source_asset_id: str | None = None
+    reference_asset_ids: list[str] = Field(default_factory=list, max_length=4)
+    lora_id: str | None = None
+    lora_scale: float = Field(default=0.8, ge=0.0, le=2.0)
     idempotency_key: str | None = Field(default=None, max_length=128)
 
     @field_validator("width", "height")
