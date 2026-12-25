@@ -445,6 +445,47 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_ds_versions_ds ON character_dataset_versions(dataset_id, version);
         """,
     ),
+    (
+        10,
+        """
+        CREATE TABLE IF NOT EXISTS video_projects (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            project_id TEXT,
+            character_id TEXT,
+            aspect TEXT NOT NULL DEFAULT '9:16',
+            quality TEXT NOT NULL DEFAULT '1080p',
+            fps INTEGER NOT NULL DEFAULT 30,
+            scenes_json TEXT NOT NULL DEFAULT '[]',
+            voiceover_asset_id TEXT,
+            bgm_path TEXT,
+            subtitles_json TEXT NOT NULL DEFAULT '[]',
+            version INTEGER NOT NULL DEFAULT 1,
+            commercial_allowed INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS video_renders (
+            id TEXT PRIMARY KEY,
+            video_project_id TEXT NOT NULL REFERENCES video_projects(id) ON DELETE CASCADE,
+            relative_path TEXT NOT NULL,
+            sha256 TEXT NOT NULL,
+            byte_size INTEGER NOT NULL,
+            width INTEGER NOT NULL,
+            height INTEGER NOT NULL,
+            duration_s REAL NOT NULL,
+            fps REAL NOT NULL,
+            video_codec TEXT NOT NULL,
+            audio_codec TEXT,
+            render_s REAL NOT NULL,
+            commercial_allowed INTEGER NOT NULL DEFAULT 0,
+            approved INTEGER NOT NULL DEFAULT 0,
+            metadata_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL
+        );
+        """,
+    ),
 ]
 
 

@@ -304,6 +304,20 @@ class CaptionDatasetItemRequest(BaseModel):
     extra_instruction: str = ""
 
 
+class CreateVideoProjectRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    project_id: str | None = None
+    character_id: str | None = None
+    aspect: str = "9:16"
+    quality: str = "1080p"
+    fps: int = Field(default=30, ge=12, le=60)
+    scenes: list[dict[str, Any]] = Field(default_factory=list)
+    voiceover_asset_id: str | None = None
+    bgm_path: str | None = None
+    subtitles: list[dict[str, Any]] = Field(default_factory=list)
+    commercial_allowed: bool = True
+
+
 def create_app(
     settings: Settings | None = None,
     adapter: ImageAdapter | None = None,
@@ -1819,6 +1833,115 @@ def create_app(
             "model_revision": vlm_model.revision,
             "inference_s": elapsed_s,
         }
+
+    # --- Phase 6.5B: Deterministic Video Assembly Studio (Option C) ---
+
+    @app.get("/video/projects", dependencies=[Depends(require_auth)])
+    def list_video_projects() -> list[dict[str, Any]]:
+        return repo.video.list_projects()
+
+    @app.post("/video/projects", dependencies=[Depends(require_auth)], status_code=201)
+    def create_video_project(body: CreateVideoProjectRequest) -> dict[str, Any]:
+        return repo.video.create_project(body.model_dump())
+
+    @app.get("/video/projects/{video_project_id}", dependencies=[Depends(require_auth)])
+    def get_video_project(video_project_id: str) -> dict[str, Any]:
+        rec = repo.video.get_project(video_project_id)
+        if not rec:
+            raise HTTPException(status_code=404, detail="Video project not found")
+        return rec
+
+    @app.post("/video/projects/{video_project_id}/render", dependencies=[Depends(require_auth)], status_code=201)
+    def render_video_project(video_project_id: str) -> dict[str, Any]:
+        from studio.domain.models import new_id
+        from studio.video.assembler import VideoAssemblyError, assemble_video_project
+
+        proj = repo.video.get_project(video_project_id)
+        if not proj:
+            raise HTTPException(status_code=404, detail="Video project not found")
+        # Propagate restrictive commercial rights from project & every referenced asset
+        comm_allowed = bool(proj["commercial_allowed"])
+        resolved_scenes: list[dict[str, Any]] = []
+        for sc in proj["scenes"]:
+            if sc.get("asset_id"):
+                a = repo.get_asset(sc["asset_id"])
+                if not a:
+                    raise HTTPException(status_code=404, detail=f"Scene asset '{sc['asset_id']}' not found")
+                if a.commercial_status != CommercialStatus.ALLOWED:
+                    comm_allowed = False
+                img_path = safe_resolve(cfg.assets_dir, a.relative_path)
+            else:
+                img_path = Path(str(sc.get("image_path", "")))
+            resolved_scenes.append({
+                "image_path": str(img_path),
+                "duration_s": float(sc.get("duration_s", 5.0)),
+                "motion": str(sc.get("motion", "zoom_in")),
+            })
+
+        vo_path: Path | None = None
+        if proj.get("voiceover_asset_id"):
+            va = repo.audio.get_audio_asset(proj["voiceover_asset_id"])
+            if not va:
+                raise HTTPException(status_code=404, detail=f"Voiceover asset '{proj['voiceover_asset_id']}' not found")
+            if va.get("commercial_status") != "allowed":
+                comm_allowed = False
+            vo_path = safe_resolve(cfg.assets_dir, va["relative_path"])
+
+        bgm_path = Path(proj["bgm_path"]) if proj.get("bgm_path") else None
+        if bgm_path and not bgm_path.exists():
+            raise HTTPException(status_code=404, detail=f"BGM file not found: {bgm_path}")
+
+        rid = new_id()
+        rel_out = f"video/{rid}.mp4"
+        out_path = safe_resolve(cfg.assets_dir, rel_out)
+        try:
+            meta = assemble_video_project(
+                resolved_scenes,
+                out_path,
+                aspect=proj["aspect"],
+                quality=proj["quality"],
+                fps=proj["fps"],
+                voiceover_path=vo_path,
+                bgm_path=bgm_path,
+                subtitles=proj.get("subtitles") or None,
+            )
+        except VideoAssemblyError as exc:
+            raise HTTPException(status_code=400, detail={"code": exc.code, "message": exc.message}) from exc
+
+        return repo.video.record_render({
+            "id": rid,
+            "video_project_id": video_project_id,
+            "relative_path": rel_out,
+            "sha256": meta["sha256"],
+            "byte_size": meta["byte_size"],
+            "width": meta["width"],
+            "height": meta["height"],
+            "duration_s": meta["duration_s"],
+            "fps": meta["fps"],
+            "video_codec": meta["video_codec"],
+            "audio_codec": meta.get("audio_codec"),
+            "render_s": meta["render_s"],
+            "commercial_allowed": comm_allowed,
+            "metadata": meta,
+        })
+
+    @app.get("/video/renders", dependencies=[Depends(require_auth)])
+    def list_video_renders(video_project_id: str | None = None) -> list[dict[str, Any]]:
+        return repo.video.list_renders(video_project_id=video_project_id)
+
+    @app.get("/video/renders/{render_id}/export", dependencies=[Depends(require_auth)])
+    def export_video_render(render_id: str, mode: str = "internal") -> FileResponse:
+        renders = repo.video.list_renders()
+        r = next((x for x in renders if x["id"] == render_id), None)
+        if not r:
+            raise HTTPException(status_code=404, detail="Video render not found")
+        if mode == "commercial" and not r["commercial_allowed"]:
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "COMMERCIAL_EXPORT_BLOCKED", "message": "Source asset rights restrict commercial export."},
+            )
+        fp = safe_resolve(cfg.assets_dir, r["relative_path"])
+        return FileResponse(fp, media_type="video/mp4", filename=f"mygent_{render_id[:8]}.mp4")
 
     @app.get("/events", dependencies=[Depends(require_auth)])
     async def event_stream(request: Request) -> StreamingResponse:

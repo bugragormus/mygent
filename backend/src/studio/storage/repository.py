@@ -29,6 +29,7 @@ from studio.storage.db import connect, migrate
 from studio.storage.graphs_store import GraphStore
 from studio.storage.lora_dataset_store import LoraDatasetStore
 from studio.storage.projects_store import ProjectStore
+from studio.storage.video_store import VideoStore
 
 
 def _iso(dt: datetime | None) -> str | None:
@@ -151,6 +152,7 @@ class Repository:
         self.audio = AudioStore(self.conn, self._lock)
         self.audio.seed_default_profiles()
         self.lora = LoraDatasetStore(self.conn, self._lock)
+        self.video = VideoStore(self.conn, self._lock)
 
     def close(self) -> None:
         with self._lock:

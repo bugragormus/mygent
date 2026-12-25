@@ -1,8 +1,8 @@
 # Status — Local AI Creator Studio
 
 Son güncelleme: 2026-12-25  
-Aktif milestone: **Phase 6.5A.1 COMPLETE (Video Feasibility Refresh — recommends Option C FFmpeg Assembly; awaiting owner choice before Phase 6.5B)**  
-Test baseline: Backend **`74 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · Release app **`RELEASE_OK`** · Boş disk: **`45 GiB`** · Swap: **`4044.69 MB`**
+Aktif milestone: **Phase 6.5B COMPLETE (Option C: FFmpeg 9.1 Video Assembly + Native AVKit Video Studio; 3 real 1080p MP4s verified; Gate OWNER_REVIEW_REQUIRED)**  
+Test baseline: Backend **`76 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · Release app **`RELEASE_OK`** · Boş disk: **`45 GiB`** · Swap: **`4044.69 MB`**
 
 ## Cihaz ve Ortam Özeti
 | Bileşen | Değer | Durum |

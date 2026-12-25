@@ -448,4 +448,28 @@ public actor APIClient {
     public func getTrainingReadiness() async throws -> TrainingReadinessResponse {
         try await request("GET", path: "/training/readiness")
     }
+
+    // MARK: - Phase 6.5B: Deterministic Video Studio
+
+    public func listVideoProjects() async throws -> [VideoProjectRecord] {
+        try await request("GET", path: "/video/projects")
+    }
+
+    public func createVideoProject(name: String, aspect: String, quality: String) async throws -> VideoProjectRecord {
+        struct Body: Encodable {
+            let name: String
+            let aspect: String
+            let quality: String
+        }
+        return try await request("POST", path: "/video/projects", body: Body(name: name, aspect: aspect, quality: quality))
+    }
+
+    public func listVideoRenders() async throws -> [VideoRenderRecord] {
+        try await request("GET", path: "/video/renders")
+    }
+
+    public func renderVideoProject(_ id: String) async throws -> VideoRenderRecord {
+        struct Body: Encodable {}
+        return try await request("POST", path: "/video/projects/\(id)/render", body: Body())
+    }
 }
