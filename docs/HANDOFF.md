@@ -1,11 +1,11 @@
 # Handoff — MyGent (Local AI Creator Studio)
 
 **Updated:** 2026-12-25  
-**Phase Status:** **Phase 7 (Branding, Product Identity & Website) COMPLETE** — stopping cleanly before Phase 8.  
+**Phase Status:** **Phase 8 (Commercial Release Preparation) COMPLETE — `v1.0.0-rc1` local DMG verified; stopping before public launch.**  
 **Branch / Remote:** `main` → `https://github.com/bugragormus/mygent.git`
 
-## Phase 7 Deliverables
-- **Brand Kit:** `brand/mygent-icon.svg`, `brand/mygent-wordmark-dark.svg`, `brand/BRAND_GUIDELINES.md`.
-- **Website:** `website/index.html` (EN/TR toggle, Dark/Light toggle, Graphite Black & Electric Violet, responsive, accessible, zero fake claims/pricing/public download links) + 3 real synthetic showcase images under `website/assets/showcase/`.
-- **Preview:** `python3 -m http.server 8765 --directory website` → `http://127.0.0.1:8765`.
-- **Production V1 baseline untouched:** `10/10` models live OK · Backend `79 passed, 1 skipped, 1 warning` · Swift `5 passed, 0 failed` · `RELEASE_OK` (ad-hoc signed locally).
+## Release Candidate Summary
+- **RC DMG:** `dist/MyGent-1.0.0-rc1-arm64.dmg` (`1.9 MB`, SHA-256 `35c681ba4a246609e95fccfe657ea48e7a79d357a083ddbcdfbc29b962907cfd`, ad-hoc signed locally).
+- **Packaging scripts:** `scripts/build_release_dmg.sh` (supports `CODESIGN_IDENTITY` + `NOTARY_PROFILE`), `desktop/MyGent.entitlements`, `scripts/package_app.sh` (`xattr -cr` fix).
+- **Docs:** `docs/phase8/PRIVACY_POLICY.md`, `THIRD_PARTY_NOTICES.md`, `RELEASE_NOTES_V1.0.0-rc1.md`, `PHASE8_ACCEPTANCE_REPORT.md`.
+- **External blockers before public launch:** Apple Developer ID certificate, notarization profile, clean-Mac Gatekeeper test, owner pricing/download approval, and FFmpeg LGPL/GPL bundling audit.

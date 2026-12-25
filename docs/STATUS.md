@@ -1,8 +1,8 @@
 # Status — Local AI Creator Studio
 
 Son güncelleme: 2026-12-25  
-Aktif milestone: **Phase 7 COMPLETE (Branding, Brand Kit & Bilingual EN/TR Website — stopping before Phase 8)**  
-Test baseline: Backend **`79 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · Release app **`RELEASE_OK`** · **`10/10` models OK** · Boş disk: **`49.92 GiB`** · Swap: **`3860.69 MB`**
+Aktif milestone: **Phase 8 COMPLETE (Commercial Release Prep — `MyGent-1.0.0-rc1-arm64.dmg` built locally; external signing/notarization pending)**  
+Test baseline: Backend **`79 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · **`10/10` models OK** · Boş disk: **`49.92 GiB`**
 
 ## Cihaz ve Ortam Özeti
 | Bileşen | Değer | Durum |

@@ -40,6 +40,8 @@ cat > "${CONTENTS_DIR}/Info.plist" <<'EOF'
 </plist>
 EOF
 
+# Clear Finder/xattr detritus before signing on macOS.
+xattr -cr "${BUNDLE_DIR}"
 # Ad-hoc signature for local execution on Apple Silicon.
 # Replace "-" with your Developer ID Application identity for distribution/notarization.
 codesign --force --deep --sign - "${BUNDLE_DIR}"
