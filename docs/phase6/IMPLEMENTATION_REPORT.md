@@ -1,18 +1,12 @@
-# Phase 6 — Implementation Report (`P6.0–P6.1`)
+# Phase 6.2 & 6.3 — Implementation Report
 
 **Date:** 2026-12-25  
-**Scope Completed:** `P6.0` (Close Phase 5 Gaps) & `P6.1` (Advanced Runtime Infrastructure)  
-**Scope Awaiting Approval:** `P6.2–P6.7` (Large model downloads & training)
+**Status:** **COMPLETE** (both approved models downloaded, SHA-256 verified, integrated, and proven via real end-to-end local inference)
 
-## P6.0 — Closed Phase 5 Gaps
-- Added toggleable **Marquee Selection** (`marqueeMode` + dashed selection rectangle + intersection selection) in `desktop/Sources/CreatorStudioApp/Features/VisualWorkflowStudioView.swift`.
-- Verified failing quality-review branch → prompt revision → bounded output via `backend/tests/test_phase6_p60.py::test_failing_quality_branch_triggers_prompt_revision_and_bounded_output`.
-- Verified human approval pause & real `/assets/{id}/approve` endpoint via `test_human_approval_node_pauses_and_approves_asset`.
-- Verified published workflow persistence and reopening across fresh app/DB instances via `test_workflow_version_persistence_and_reopening`.
-
-## P6.1 — Advanced Runtime Infrastructure
-- Extended `backend/src/studio/adapters/sdk.py` with `RuntimeProbe`, `_find_binary()`, `_probe_version()`, and `discover_local_runtimes()`.
-- Live detection confirmed **`llama-cli` & `llama-mtmd-cli` `version 1.1.1 (build 12977)`**, **`mflux-upscale-seedvr2`**, **`mflux-lora-library`**, **`mflux-train`**, **`ffmpeg 9.1`**, and **`espeak-ng 1.52.0`** are already installed locally.
-- Exposed bearer-protected `GET /hub/runtimes` in `backend/src/studio/api/app.py` returning live runtime probes, `free_disk_gb`, and `memory_free_pct`.
-- Updated `llama-cpp-reward` and registered `mflux-seedvr2-upscale` dynamically based on live binary availability.
-- Added `backend/tests/test_phase6_p61.py` (3 passing tests).
+## Delivered Milestones
+- **M0 — Verification & Continuation Fixes:** Recorded owner's manual visual UI approval as **`USER-VERIFIED`**; implemented real pause/approve/reject/continue semantics in `GraphExecutor.resume_after_approval()` and `POST /graph-runs/{run_id}/approve` (with `409 Conflict` duplicate guard).
+- **M1 — Preflight & Verified Downloads:** Resolved exact full immutable Hugging Face SHAs, exact byte sizes, and LFS SHA-256 OIDs for both approved models; downloaded outside Git (`~/.cache/mygent/models/`). Disk free: `72 Gi / 460 Gi`.
+- **M2 — PhotoAgent-UGC-Reward-7B-GGUF:** Implemented `PhotoAgentAdapter` (`llama-mtmd-cli 1.1.1`), strict `<answer>[1-5]</answer>` parser, `POST /assets/{id}/evaluate-aesthetic`, `ugc_aesthetic_review` node, and native `QualityLabView` evaluation panel. Real inference: `3/5 (ok_answer_tag)` in `4.26 s`.
+- **M3 — SeedVR2 3B:** Implemented `SeedVR2Adapter` (`mflux-upscale-seedvr2`, safe bounds `[256, 2160]`, zero-dependency stdlib PNG dimensions), `POST /assets/{id}/upscale`, `image_upscale` node, and native `EnhancementStudioView` (`SidebarSection.enhancement`). Real inference: `512×512 → 1024×1024` in `9.10 s` preserving parent provenance & clearing `approved`.
+- **M4 — Unified Workflow:** Added `tpl-ugc-production-enhanced` and ran it end-to-end across **all 5 real local models** (`48.29 s` total, paused at `awaiting_human_approval`, resumed via `/approve`, reached final `succeeded`).
+- **M5–M7 — Regression, Packaging & Docs:** `60 passed, 1 skipped, 1 warning` backend pytest · `5 passed, 0 failed` Swift tests · release bundle `dist/Local AI Creator Studio.app` signed cleanly.

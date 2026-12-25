@@ -40,6 +40,7 @@ public final class StudioViewModel: ObservableObject {
     @Published public var agentExecutions: [String: [AgentExecutionRecord]] = [:]
     @Published public var selectedProjectID: String?
     @Published public var reviewsByAsset: [String: [ReviewRecord]] = [:]
+    @Published public var photoAgentByAsset: [String: PhotoAgentResultDTO] = [:]
     @Published public var thumbnails: [String: NSImage] = [:]
     @Published public var selectedAssetID: String?
     @Published public var previewImage: NSImage?
@@ -610,6 +611,88 @@ public final class StudioViewModel: ObservableObject {
         default:
             break
         }
+    }
+
+    public struct PhotoAgentResultDTO: Decodable, Sendable {
+        public let assetID: String
+        public let rawResponse: String
+        public let parsedRating: Int?
+        public let normalizedLinearTransform: Double?
+        public let parsingStatus: String
+        public let modelID: String
+        public let modelRevision: String
+        public let quantization: String
+        public let durationMS: Int
+
+        enum CodingKeys: String, CodingKey {
+            case assetID = "asset_id"
+            case rawResponse = "raw_response"
+            case parsedRating = "parsed_rating"
+            case normalizedLinearTransform = "normalized_linear_transform"
+            case parsingStatus = "parsing_status"
+            case modelID = "model_id"
+            case modelRevision = "model_revision"
+            case quantization
+            case durationMS = "duration_ms"
+        }
+    }
+
+    public func evaluateAesthetic(for assetID: String) async throws -> PhotoAgentResultDTO {
+        _ = try APIClient(baseURLString: serverURL, token: sessionToken)
+        guard let base = URL(string: serverURL) else {
+            throw NSError(domain: "MyGent", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid server URL"])
+        }
+        var req = URLRequest(url: base.appendingPathComponent("assets/\(assetID)/evaluate-aesthetic"))
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(sessionToken)", forHTTPHeaderField: "Authorization")
+        req.timeoutInterval = 240
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let msg = String(data: data, encoding: .utf8) ?? "PhotoAgent evaluation failed"
+            throw NSError(domain: "MyGent", code: (resp as? HTTPURLResponse)?.statusCode ?? 500, userInfo: [NSLocalizedDescriptionKey: msg])
+        }
+        let decoded = try JSONDecoder().decode(PhotoAgentResultDTO.self, from: data)
+        photoAgentByAsset[assetID] = decoded
+        return decoded
+    }
+
+    public func upscaleAsset(
+        assetID: String,
+        resolution: Int,
+        softness: Double,
+        seed: Int,
+        quantize: Int,
+        lowRAM: Bool
+    ) async throws -> AssetRecord {
+        _ = try APIClient(baseURLString: serverURL, token: sessionToken)
+        guard let base = URL(string: serverURL) else {
+            throw NSError(domain: "MyGent", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid server URL"])
+        }
+        var req = URLRequest(url: base.appendingPathComponent("assets/\(assetID)/upscale"))
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(sessionToken)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 480
+        let payload: [String: Any] = [
+            "resolution": resolution,
+            "softness": softness,
+            "seed": seed,
+            "quantize": quantize,
+            "low_ram": lowRAM,
+        ]
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let msg = String(data: data, encoding: .utf8) ?? "SeedVR2 upscale failed"
+            throw NSError(domain: "MyGent", code: (resp as? HTTPURLResponse)?.statusCode ?? 500, userInfo: [NSLocalizedDescriptionKey: msg])
+        }
+        struct UpscaleEnvelope: Decodable { let asset: AssetRecord }
+        let env = try JSONDecoder().decode(UpscaleEnvelope.self, from: data)
+        if !assets.contains(where: { $0.id == env.asset.id }) {
+            assets.insert(env.asset, at: 0)
+        }
+        await loadThumbnail(for: env.asset.id)
+        return env.asset
     }
 
     private func startEventStreamIfNeeded() {

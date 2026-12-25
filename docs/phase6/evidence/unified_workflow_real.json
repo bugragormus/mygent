@@ -1,0 +1,59 @@
+{
+  "template": "tpl-ugc-production-enhanced",
+  "run_id": "d2a4c282-b4c2-4856-90e8-e3e970b3e9d7",
+  "status_before_approval": "awaiting_human_approval",
+  "final_status": "succeeded",
+  "elapsed_before_approval_s": 48.28,
+  "elapsed_total_s": 48.29,
+  "error_message": null,
+  "node_states": {
+    "n1": {
+      "status": "succeeded",
+      "elapsed_ms": 0,
+      "asset_id": null,
+      "summary": "Minimalist artisan ceramic mug in morning window light"
+    },
+    "n2": {
+      "status": "succeeded",
+      "elapsed_ms": 3552,
+      "asset_id": null,
+      "summary": "Planned 1 shot(s)"
+    },
+    "n3": {
+      "status": "succeeded",
+      "elapsed_ms": 21620,
+      "asset_id": "27046825-0fd1-4246-9aa6-04e05b8399da",
+      "summary": "Asset 27046825 (z-image-turbo-q4)"
+    },
+    "n4": {
+      "status": "succeeded",
+      "elapsed_ms": 9093,
+      "asset_id": "27046825-0fd1-4246-9aa6-04e05b8399da",
+      "summary": "Verdict: pass (mlx-community/Qwen2.5-VL-7B-Instruct-4bit)"
+    },
+    "n5": {
+      "status": "succeeded",
+      "elapsed_ms": 4256,
+      "asset_id": "27046825-0fd1-4246-9aa6-04e05b8399da",
+      "summary": "PhotoAgent rating: 3/5 (ok_answer_tag, 4255ms)"
+    },
+    "n6": {
+      "status": "succeeded",
+      "elapsed_ms": 9104,
+      "asset_id": "9880c812-3932-45a1-ad4e-cacf0ab012f1",
+      "summary": "Upscaled 512x512 -> 1024x1024 (9102ms)"
+    },
+    "n7": {
+      "status": "succeeded",
+      "elapsed_ms": 0,
+      "asset_id": "9880c812-3932-45a1-ad4e-cacf0ab012f1",
+      "summary": "Approved 9880c812 (Real M4 unified approval)"
+    },
+    "n8": {
+      "status": "succeeded",
+      "elapsed_ms": 0,
+      "asset_id": "9880c812-3932-45a1-ad4e-cacf0ab012f1",
+      "summary": "Output asset 9880c812"
+    }
+  }
+}

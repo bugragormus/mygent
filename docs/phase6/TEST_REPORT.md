@@ -1,12 +1,9 @@
-# Phase 6 — Test Report (`P6.0–P6.1`)
+# Phase 6.2 & 6.3 — Test Report
 
 **Date:** 2026-12-25
 
-## Backend Pytest
-- Previous suite (`43 passed, 1 skipped`) + `test_phase6_p60.py` (`3 passed`) + `test_phase6_p61.py` (`3 passed`) = **`49 passed, 1 skipped, 1 warning`**
-- Updated `test_model_hub.py::test_adapter_sdk_capability_discovery` to assert `isinstance(reward.installed, bool)` since `llama-mtmd-cli` is actually installed locally.
-- P6.0/P6.1 targeted run: `6 passed, 1 warning in 10.04s`.
-
-## Swift Build & Test
-- `cd desktop && swift build`: **`Build complete! (4.16 sec)`**
-- `cd desktop && swift test`: **`5 passed, 0 failed in 0.012s`**
+- **Backend pytest (`cd backend && uv run pytest -v`):** **`60 passed, 1 skipped, 1 warning in 17.30s`**
+  - Includes `test_phase6_p60.py` (`3 passed`), `test_phase6_p61.py` (`3 passed`), `test_photoagent_seedvr2.py` (`11 passed`), and updated `test_visual_workflows.py` (`16` nodes, `6` templates).
+- **Swift tests (`cd desktop && swift test`):** **`5 passed, 0 failed in 0.011s`**
+- **Release build (`./scripts/package_app.sh` + `xattr -cr` + `codesign`):** **`Build complete! (12.14 sec)`** → `dist/Local AI Creator Studio.app`.
+- **Real end-to-end unified workflow (`tpl-ugc-production-enhanced`):** **`succeeded` (`48.29 s`)** (`docs/phase6/evidence/unified_workflow_real.json`).

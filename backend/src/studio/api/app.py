@@ -62,6 +62,14 @@ from studio.workflows.graph_schema import (
 logger = logging.getLogger("studio.api")
 
 
+class UpscaleAssetRequest(BaseModel):
+    resolution: int = 1024
+    softness: float = 0.0
+    seed: int = 42
+    quantize: int | None = 4
+    low_ram: bool = True
+
+
 class ApproveRequest(BaseModel):
     approved: bool = True
     commercial_export_requested: bool = False
@@ -1019,6 +1027,142 @@ def create_app(
         r.status = "cancelled"
         updated = repo.graphs.update_run(r)
         return updated.model_dump(mode="json")
+
+    @app.post("/graph-runs/{run_id}/approve", dependencies=[Depends(require_auth)])
+    def approve_graph_run(run_id: str, body: ApproveRequest) -> dict[str, Any]:
+        run = repo.graphs.get_run(run_id)
+        if not run:
+            raise HTTPException(status_code=404, detail="Graph run not found")
+        if run.status != "awaiting_human_approval":
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "NOT_AWAITING_APPROVAL", "status": run.status},
+            )
+        wf = repo.graphs.get_workflow(run.graph_id)
+        if not wf:
+            raise HTTPException(status_code=404, detail="Graph workflow not found")
+        app_state = next(
+            (st for st in run.node_states.values() if st.status == GraphNodeExecutionStatus.AWAITING_HUMAN_APPROVAL),
+            None,
+        )
+        if app_state and app_state.asset_id:
+            asset = repo.get_asset(app_state.asset_id)
+            if asset:
+                approval = Approval(
+                    asset_id=asset.id,
+                    approved=body.approved,
+                    commercial_export_requested=body.commercial_export_requested,
+                    note=body.note,
+                )
+                repo.record_approval(approval)
+        executor = GraphExecutor(
+            repo=repo,
+            scheduler=scheduler,
+            agent_runtime=agent_runtime,
+            planner=planner,
+            reviewer=reviewer,
+            on_event=events.publish,
+        )
+        resumed = executor.resume_after_approval(
+            wf,
+            run,
+            approved=body.approved,
+            note=body.note,
+        )
+        events.publish("graph_run_completed", resumed.model_dump(mode="json"))
+        return resumed.model_dump(mode="json")
+
+    @app.post("/assets/{asset_id}/evaluate-aesthetic", dependencies=[Depends(require_auth)])
+    def evaluate_asset_aesthetic(asset_id: str) -> dict[str, Any]:
+        from studio.adapters.photoagent import PhotoAgentAdapter
+
+        asset = repo.get_asset(asset_id)
+        if not asset:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        adapter_pa = PhotoAgentAdapter()
+        ok, reason = adapter_pa.is_available()
+        if not ok:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "PHOTOAGENT_UNAVAILABLE", "message": reason},
+            )
+        img_path = safe_resolve(settings.assets_dir, asset.relative_path)
+        with scheduler.acquire_heavy_slot(owner=f"photoagent:{asset.id[:8]}"):
+            ev = adapter_pa.evaluate_image(img_path, asset_id=asset.id)
+        return ev.to_dict()
+
+    @app.post("/assets/{asset_id}/upscale", dependencies=[Depends(require_auth)], status_code=201)
+    def upscale_asset(asset_id: str, body: UpscaleAssetRequest) -> dict[str, Any]:
+        import hashlib
+        from studio.adapters.seedvr2 import (
+            SEEDVR2_MODEL_ID,
+            SEEDVR2_REVISION,
+            SeedVR2Adapter,
+            read_png_dimensions,
+        )
+        from studio.domain.models import Asset, new_id
+
+        src = repo.get_asset(asset_id)
+        if not src:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        adapter_sr = SeedVR2Adapter()
+        ok, reason = adapter_sr.is_available()
+        if not ok:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "SEEDVR2_UNAVAILABLE", "message": reason},
+            )
+        src_path = safe_resolve(settings.assets_dir, src.relative_path)
+        new_asset_id = new_id()
+        rel_out = f"enhanced/{new_asset_id}.png"
+        out_path = safe_resolve(settings.assets_dir, rel_out)
+        try:
+            with scheduler.acquire_heavy_slot(owner=f"seedvr2:{src.id[:8]}"):
+                up = adapter_sr.upscale_image(
+                    src_path,
+                    out_path,
+                    resolution=body.resolution,
+                    softness=body.softness,
+                    seed=body.seed,
+                    quantize=body.quantize,
+                    low_ram=body.low_ram,
+                )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail={"code": "INVALID_UPSCALE_PARAMS", "message": str(exc)}) from exc
+
+        out_w, out_h = read_png_dimensions(out_path)
+        raw_bytes = out_path.read_bytes()
+        enhanced = Asset(
+            id=new_asset_id,
+            project_id=src.project_id,
+            character_id=src.character_id,
+            job_id=src.job_id,
+            parent_ids=[src.id],
+            relative_path=rel_out,
+            sha256=hashlib.sha256(raw_bytes).hexdigest(),
+            byte_size=len(raw_bytes),
+            width=out_w,
+            height=out_h,
+            prompt=src.prompt,
+            negative_prompt=src.negative_prompt,
+            seed=body.seed,
+            model_id=SEEDVR2_MODEL_ID,
+            model_revision=SEEDVR2_REVISION,
+            params={
+                "parent_asset_id": src.id,
+                "source_size": [src.width, src.height],
+                "resolution": body.resolution,
+                "softness": body.softness,
+                "quantize": body.quantize,
+                "low_ram": body.low_ram,
+                "duration_ms": up.duration_ms,
+            },
+            synthetic_label=src.synthetic_label,
+            commercial_status=src.commercial_status,
+            approved=False,
+        )
+        repo.create_asset(enhanced)
+        return {"asset": enhanced.model_dump(mode="json"), "upscale": up.to_dict()}
 
     @app.get("/events", dependencies=[Depends(require_auth)])
     async def event_stream(request: Request) -> StreamingResponse:

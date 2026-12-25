@@ -36,3 +36,10 @@ Bu belge, yerel olarak kurulu veya model registry'de tanımlı tüm bileşenleri
 - `ffmpeg 9.1` — LGPL/GPL (installed via Homebrew)
 - `eSpeak NG 1.52.0` — GPL-3.0 (installed via Homebrew)
 - `mflux-upscale-seedvr2`, `mflux-lora-library`, `mflux-train` — Apache-2.0 (`mflux 0.25.0`)
+
+
+## Phase 6.2 & 6.3 Verified Model Artifacts (2026-12-25)
+| Model ID | Repo / Revision | Size | License | Commercial Status | Verification |
+|---|---|---|---|---|---|
+| `photoagent-ugc-reward-7b-gguf` | `prithivMLmods/PhotoAgent-UGC-Reward-7B-GGUF` (`d62a7a64...`) | `5.159 GiB` | MIT | `allowed` | **PASS** (SHA-256 + real `llama-mtmd-cli` inference) |
+| `seedvr2-3b` | `numz/SeedVR2_comfyUI` (`09ced710...`) | `6.784 GiB` | Apache-2.0 | `allowed` | **PASS** (SHA-256 + real `mflux-upscale-seedvr2` `512→1024`) |

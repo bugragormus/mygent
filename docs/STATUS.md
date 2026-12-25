@@ -175,3 +175,11 @@ M2 kabul kriterleri karşılandı (**9/9 test PASS**, gerçek `MfluxAdapter` uç
 - **Completed:** `P6.0` (marquee selection, failing quality-review branch + prompt revision + approval + persistence tests) & `P6.1` (`discover_local_runtimes()`, `GET /hub/runtimes`, live `llama-mtmd-cli 1.1.1` / `mflux-upscale-seedvr2` / `ffmpeg 9.1` / `espeak-ng 1.52.0` detection).
 - **Tests:** Backend `49 passed, 1 skipped, 1 warning` · Swift `5 passed, 0 failed in 0.012s`.
 - **Gate:** Stopped after `P6.0–P6.1` awaiting user approval for prioritized model downloads (`docs/phase6/DOWNLOAD_APPROVALS.md`).
+
+
+## Phase 6.2 & 6.3 — PhotoAgent & SeedVR2 3B Complete (2026-12-25)
+- **Approved models downloaded & SHA-256 verified:** `PhotoAgent-UGC-Reward-7B-GGUF` (`5.159 GiB`, MIT, rev `d62a7a64...`) & `SeedVR2 3B` (`numz/SeedVR2_comfyUI`, `6.784 GiB`, Apache-2.0, rev `09ced710...`).
+- **Visual Acceptance:** Recorded as **`USER-VERIFIED`** per owner manual testing.
+- **Unified Workflow (`tpl-ugc-production-enhanced`):** Real 5-model run **`succeeded` (`48.29 s`)** including `POST /graph-runs/{id}/approve` continuation.
+- **Tests:** Backend `60 passed, 1 skipped, 1 warning` · Swift `5 passed, 0 failed` · Release `.app` signed cleanly.
+- **Disk free:** `72 Gi / 460 Gi`.

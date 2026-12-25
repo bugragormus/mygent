@@ -50,3 +50,10 @@
 ## Phase 6 Decisions (`P6.0–P6.1`, 2026-12-25)
 - **Live runtime probing over static flags:** `llama-cpp-reward` and `mflux-seedvr2-upscale` report `installed` dynamically via `_find_binary()` instead of hardcoded booleans, accurately reflecting locally installed `llama-mtmd-cli 1.1.1` and `mflux-upscale-seedvr2`.
 - **No speculative downloads or fake media nodes:** Video (`P6.5`), Audio (`P6.6`), Enhancement (`P6.3`), and Reward (`P6.2`) remain gated behind real downloaded models and explicit user approval.
+
+
+## Phase 6.2 & 6.3 Decisions (2026-12-25)
+- **Exact MFLUX SeedVR2 repo:** Resolved verbatim from installed `mflux 0.25.0` `model_config.py` → `numz/SeedVR2_comfyUI` (`Apache-2.0`, SHA `09ced71023636e9bc8cdf9cdecfb2625d1e691e8`).
+- **Zero-dependency PNG parsing:** Replaced `PIL.Image` import with stdlib `read_png_dimensions()` so no extra package needed to be installed in `backend/.venv`.
+- **Enhanced asset FK & approval reset:** Upscaled assets reuse `src.job_id` to satisfy SQLite FK constraints, link `parent_ids=[src.id]`, inherit `commercial_status`, and reset `approved=False`.
+- **User visual sign-off:** Recorded owner manual testing as `USER-VERIFIED` while keeping automated TCC screenshots & VoiceOver explicitly separate.

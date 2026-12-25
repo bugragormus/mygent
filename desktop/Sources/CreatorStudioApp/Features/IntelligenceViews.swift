@@ -349,6 +349,31 @@ public struct QualityLabView: View {
                                     .buttonStyle(.bordered)
                                 }
                             }
+                            InspectorSection(AppStrings.t("PhotoAgent Aesthetic Reward (1–5, Uncalibrated)", tr: "PhotoAgent Estetik Puanı (1–5, Kalibre Edilmemiş)")) {
+                                if let pa = vm.photoAgentByAsset[asset.id] {
+                                    HStack {
+                                        StatusBadge(
+                                            pa.parsedRating.map { "\($0) / 5" } ?? "INVALID",
+                                            tone: (pa.parsedRating ?? 0) >= 3 ? .success : .warning
+                                        )
+                                        Text("\(pa.durationMS) ms · \(pa.quantization)")
+                                            .font(AppTypography.mono).foregroundStyle(theme.textMuted)
+                                    }
+                                    if let t = pa.normalizedLinearTransform {
+                                        Text(String(format: "Linear transform (rating-1)/4: %.2f (not a probability)", t))
+                                            .font(AppTypography.metadata).foregroundStyle(theme.textSecondary)
+                                    }
+                                    Text("Raw: \(pa.rawResponse) · Status: \(pa.parsingStatus)")
+                                        .font(AppTypography.mono).foregroundStyle(theme.textMuted)
+                                    Text("Model: \(pa.modelID) · Rev: \(pa.modelRevision.prefix(12))")
+                                        .font(AppTypography.mono).foregroundStyle(theme.textMuted)
+                                }
+                                Button(AppStrings.t("Evaluate with PhotoAgent", tr: "PhotoAgent ile Değerlendir")) {
+                                    Task { _ = try? await vm.evaluateAesthetic(for: asset.id) }
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(!vm.isConnected)
+                            }
                             HStack {
                                 Button(AppStrings.t("Human Approve (Internal)", tr: "İnsan Onayı (Dahili)")) {
                                     Task { await vm.approveAsset(asset.id, commercialExport: false) }

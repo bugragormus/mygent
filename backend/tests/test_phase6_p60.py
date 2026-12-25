@@ -136,16 +136,42 @@ def test_human_approval_node_pauses_and_approves_asset(tmp_path: Path) -> None:
         assert data["status"] == "awaiting_human_approval"
         assert data["node_states"]["n5"]["status"] == "awaiting_human_approval"
 
-        assets = client.get("/assets", headers=headers).json()
-        assert len(assets) >= 1
-        asset_id = assets[0]["id"]
+        # Approve via /graph-runs/{run_id}/approve and verify continuation to succeeded
         appr = client.post(
-            f"/assets/{asset_id}/approve",
+            f"/graph-runs/{run_id}/approve",
             headers=headers,
-            json={"approved": True, "commercial_export_requested": False, "note": "P6.0 approval"},
+            json={"approved": True, "commercial_export_requested": False, "note": "M0 approval"},
         )
-        assert appr.status_code == 200
-        assert appr.json()["approved"] is True
+        assert appr.status_code == 200, appr.text
+        assert appr.json()["status"] == "succeeded"
+        assert appr.json()["node_states"]["n5"]["status"] == "succeeded"
+
+        # Duplicate approval must return 409 Conflict (no duplicate execution)
+        dup = client.post(
+            f"/graph-runs/{run_id}/approve",
+            headers=headers,
+            json={"approved": True, "note": "duplicate"},
+        )
+        assert dup.status_code == 409
+
+        # Rejection test on a fresh run
+        r2 = client.post("/graphs/tpl-multi-agent-campaign/run", headers=headers)
+        assert r2.status_code == 202
+        run2 = r2.json()["id"]
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            d2 = client.get(f"/graph-runs/{run2}", headers=headers).json()
+            if d2["status"] == "awaiting_human_approval":
+                break
+            time.sleep(0.05)
+        rej = client.post(
+            f"/graph-runs/{run2}/approve",
+            headers=headers,
+            json={"approved": False, "note": "M0 rejection"},
+        )
+        assert rej.status_code == 200, rej.text
+        assert rej.json()["status"] == "cancelled"
+        assert rej.json()["node_states"]["n5"]["status"] == "cancelled"
 
 
 def test_workflow_version_persistence_and_reopening(tmp_path: Path) -> None:

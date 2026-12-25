@@ -68,3 +68,9 @@ Script: [benchmark_zimage.py](../scripts/benchmark_zimage.py) (`--mlx-cache-limi
   - Swap: `3584.38 MB → 3584.38 MB` (delta `0.00 MB`)
   - Disk free: `84.21 GB → 84.21 GB`
   - Thermal warnings: none
+
+
+## Phase 6.2 & 6.3 — PhotoAgent, SeedVR2 3B & Unified 5-Model Pipeline (2026-12-25)
+- `PhotoAgent-UGC-Reward-7B-GGUF` (`llama-mtmd-cli 1.1.1`, Q4_K_M + mmproj-q8_0): `9.15 s` smoke (`2/5`), `4.14–4.26 s` real UGC (`3/5`, `ok_answer_tag`).
+- `SeedVR2 3B` (`mflux-upscale-seedvr2`, Q4, `--low-ram`, `--vae-tiling`): `9.10 s` (`512×512 → 1024×1024`).
+- `tpl-ugc-production-enhanced` (all 5 models + human approval continuation): **`48.29 s`** total (`Qwen3: 3.55s`, `Z-Image: 21.62s`, `Qwen2.5-VL: 9.09s`, `PhotoAgent: 4.26s`, `SeedVR2: 9.10s`).
