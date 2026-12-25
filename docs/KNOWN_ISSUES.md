@@ -1,18 +1,23 @@
-# Known Issues — MyGent (Local AI Creator Studio)
+# Known Issues — MyGent (Reconciled at P4.0)
 
-Last updated: 2026-12-25 (after **M3.1 — Model Hub 2.0**)
+Last reconciled: **2026-12-25** (against commit `db448d2`)
 
-## Open Issues (Scheduled for M3.2–M3.7)
-1. **Embedded Backend Lifecycle & Keychain (`M3.6`):** SwiftUI app still expects `scripts/dev.sh` to start the loopback backend and holds the session token in memory only.
-2. **Targeted SSE Patching (`M3.6`):** SwiftUI SSE listener triggers `refreshAll()` per event rather than patching individual records incrementally.
-3. **LLM-Based Prompt Revision (`M3.3`):** `MlxLmPlanner.revise_prompt()` currently delegates to `RuleBasedPlanner`.
-4. **Character Reference Images in VLM Review (`M3.4`):** `MlxVlmReviewer` receives character text context but does not yet pass reference PNGs for visual identity comparison.
-5. **Project, AgentConfig & Versioned Workflow CRUD (`M3.2`, `M3.5`):** SQLite tables `projects` and `agent_configs` exist in schema v1 without full CRUD endpoints or UI screens.
-6. **File Modularization & TR/EN Localization (`M3.6`):** `ContentView.swift` and `api/app.py` remain single large files; `Localizable.xcstrings` and accessibility labels are pending.
-7. **Unverified / Uninstalled Model Integrations (`M3.1`):**
-   - `VisualInference/ChatR-Omni-Image-2.1-Uncensored-MLX-4bit` (`9.91 GB`, `license:other`, SHA `2f02ad87...`): `experimental`, `research-only`, commercial export blocked. Not downloaded.
-   - `prithivMLmods/PhotoAgent-UGC-Reward-7B-GGUF` (`Q4_K_M` `4.36 GB` + `mmproj-q8_0` `0.80 GB` = `5.16 GB`, `license:mit`, SHA `d62a7a64...`): requires `llama.cpp` (`llama-mtmd-cli`, not installed). Not downloaded.
-   - `SeedVR2 3B`: `mflux-upscale-seedvr2` CLI is installed, no verified HF repo pinned/downloaded yet.
-8. **Download Progress Granularity:** Stage-based progress (`0.05 → 0.7 → 0.9 → 1.0`); per-byte HF callback deferred.
-9. **Test Warning:** `StarletteDeprecationWarning` for `httpx` in `TestClient` (`httpx2` migration pending).
-10. **Distribution (`M6`):** `dist/Local AI Creator Studio.app` is ad-hoc signed and depends on external `uv`/MLX tools. Not commercially release-ready.
+## Resolved in Phase 2 & Phase 3 (Removed from Open List)
+- ~~Global scheduler overlap~~ — Fixed via `Scheduler.acquire_heavy_slot()` (`200aaff`).
+- ~~Model-to-CLI routing bug~~ — Fixed via `ARCHITECTURE_ROUTES` (`200aaff`).
+- ~~LLM-based prompt revision (`M3.3`)~~ — Implemented in `MlxLmPlanner.revise_prompt()` (`398784c`).
+- ~~Character reference images in VLM review (`M3.4`)~~ — Wired via `reference_image_paths` (`8260dfb`).
+- ~~Project, AgentConfig & WorkflowDefinition backend CRUD (`M3.2`, `M3.5`)~~ — Implemented (`e046ef1`, `633e8a0`).
+- ~~KeychainStore, BackendManager, targeted SSE patching (`M3.6`)~~ — Implemented (`ce36b00`).
+
+## Open Issues (Active)
+1. **Project Assignments Read Endpoint (`P4.4`):** `POST /projects/{id}/assignments` exists, but `GET /projects/{id}/assignments` is not yet exposed.
+2. **SwiftUI Feature Coverage (`P4.1–P4.4`):** `Workflows` and `Quality Lab` screens do not exist yet; `Characters`, `Agent Studio`, `Model Hub`, `Production`, and `Settings` do not yet expose all backend CRUD/download/edit controls.
+3. **Unverified / Deferred Large Models:**
+   - `VisualInference/ChatR-Omni-Image-2.1-Uncensored-MLX-4bit` (`9.91 GB`, `license:other`, SHA `2f02ad87...`): `experimental`, `research-only`, commercial export blocked.
+   - `prithivMLmods/PhotoAgent-UGC-Reward-7B-GGUF` (`5.16 GB` Q4+mmproj, `license:mit`, SHA `d62a7a64...`): requires `llama.cpp` (not installed).
+   - `SeedVR2 3B`: `mflux-upscale-seedvr2` CLI installed, repo pinning deferred.
+   - `Z-Image Turbo Q6` (`7.87 GB`, Apache-2.0): deferred.
+4. **Download Progress Granularity:** Stage-based progress (`0.05 → 0.7 → 0.9 → 1.0`); per-byte HF callback deferred.
+5. **Test Warning:** `StarletteDeprecationWarning` for `httpx` in `TestClient` (`httpx2` migration pending).
+6. **Distribution (`M6`):** `dist/Local AI Creator Studio.app` is ad-hoc signed and depends on external `uv`/MLX tools. Not commercially release-ready.
