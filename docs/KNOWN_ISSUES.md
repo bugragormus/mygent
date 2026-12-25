@@ -29,3 +29,9 @@ Last reconciled: **2026-12-25** (against commit `f0fb064`)
 ## Phase 6.6A Notes (2026-12-25)
 - **Phase 6.5B Video:** Intentionally deferred by owner (research preserved under `docs/phase6/VIDEO_*.md`).
 - **Phase 6.6B Audio:** Pending owner approval to create isolated `audio-env/` and download `Kokoro-82M` (`0.305 GiB`) + `Chatterbox Multilingual v3` (`~2.98 GiB`).
+
+
+## Phase 6.7A & Phase 6.9 Backlog (2026-12-25)
+- **Release-blocking:** Combined image+audio human approval scope; commercial packaging/signing/notarization/clean-Mac install.
+- **Phase 6.9 verification backlog:** See `docs/phase6/CHARACTER_REMAINING_ISSUES.md`.
+- **Phase 6.7B:** Pending approval for Priorities A–C (multi-ref FLUX.2, LoRA registry, Dataset Studio) and Priority D (`mflux-train` smoke test).

@@ -12,3 +12,9 @@
 - **UI visual acceptance (M10):** **`OWNER REVIEW REQUIRED`** (new `AudioStudioView` workspace)
 - **Subjective listening acceptance (M14):** **`OWNER REVIEW REQUIRED`** (samples ready in `outputs/audio-verification/`)
 - **Commercial distribution readiness:** **NOT READY** (ad-hoc signed, external `uv`/MLX tools)
+
+
+## Owner Manual Sign-Off Update (2026-12-25)
+- **Audio Studio UI visual acceptance:** **`USER-VERIFIED`** (explicit owner manual approval).
+- **Subjective listening acceptance (`outputs/audio-verification/`):** **`USER-VERIFIED`** (explicit owner manual approval).
+- Note: Automated GUI/VoiceOver tests and the Phase 6.9 technical verification backlog remain **open** and are not implied as verified by manual approval.

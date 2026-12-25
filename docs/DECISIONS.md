@@ -85,3 +85,9 @@
 ## Phase 6.6D Decisions (2026-12-25)
 - **Upsert built-in templates safely:** Replaced `INSERT OR REPLACE` with `INSERT ... ON CONFLICT(id) DO UPDATE SET ...` in `GraphsStore.seed_templates()` to eliminate SQLite `ON DELETE CASCADE` loss of `graph_runs` on backend restart.
 - **Single audio execution path:** Extracted `AudioExecutionService` (`backend/src/studio/audio/service.py`) shared by API, agents, and graph nodes with `hold_scheduler` flag preventing recursive scheduler lock deadlocks.
+
+
+## Phase 6.7A Decisions (2026-12-25)
+- **Record owner audio acceptance explicitly as `USER-VERIFIED`** without conflating it with automated GUI/VoiceOver or the Phase 6.9 technical backlog.
+- **Prioritize multi-ref FLUX.2 & safe LoRA loading before training:** Zero base model downloads required because `z-image-turbo-q4` and `flux2-klein-4b-q4` both ship native training adapters in `mflux 0.25.0`.
+- **Keep combined image+audio approval scope & commercial packaging flagged as release-blocking.**

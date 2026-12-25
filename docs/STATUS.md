@@ -216,3 +216,8 @@ M2 kabul kriterleri karşılandı (**9/9 test PASS**, gerçek `MfluxAdapter` uç
 - **Delivered:** `AudioExecutionService`, 4 audio agent templates (`12` total), 6 typed audio graph nodes (`22` total), unified `tpl-ugc-image-voice-campaign` (`7` templates total), and `graphs_store.py` restart-cascade fix (`ON CONFLICT DO UPDATE`).
 - **Real Campaigns:** EN (`2dc154a1`) **survived restart → `succeeded`** · TR (`f63e6631`) **`succeeded`**.
 - **Closure Checks:** Rights propagation `403` PASS · real cancel `0.855s` PASS · `50.25s` EN narration @ `24 kHz` · `64 passed, 1 skipped` pytest · `5 passed` Swift · `RELEASE_OK`.
+
+
+## Phase 6.7A — LoRA & Advanced Character Engine Research (2026-12-25)
+- **Owner Audio Acceptance:** Audio Studio visual UI & delivered audio samples recorded as **`USER-VERIFIED`**; Phase 6.9 backlog preserved.
+- **Completed:** Source-grounded audit of installed `mflux 0.25.0` (`mflux-train`, `mflux-lora-library`, `mflux-generate-flux2-edit --image-paths`, `z_image`/`flux2_base`/`flux2_edit` training adapters), feasibility, architecture, and Phase 6.7B approval package. Zero downloads; zero training executed.
