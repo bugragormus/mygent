@@ -1,7 +1,7 @@
 # Status — Local AI Creator Studio
 
 Son güncelleme: 2026-12-25  
-Aktif milestone: **Phase 6.9 COMPLETE (Final Validation & Release Readiness — V1 frozen, stopping before Phase 7)**  
+Aktif milestone: **Phase 7 COMPLETE (Branding, Brand Kit & Bilingual EN/TR Website — stopping before Phase 8)**  
 Test baseline: Backend **`79 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · Release app **`RELEASE_OK`** · **`10/10` models OK** · Boş disk: **`49.92 GiB`** · Swap: **`3860.69 MB`**
 
 ## Cihaz ve Ortam Özeti

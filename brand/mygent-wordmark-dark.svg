@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 80" width="360" height="80" role="img" aria-label="MyGent Logo">
+  <defs>
+    <linearGradient id="mg-lw" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="8" width="64" height="64" rx="16" fill="#16161F" stroke="#2E2E3F" stroke-width="2"/>
+  <path d="M20 56V26L36 42L52 26V56" fill="none" stroke="url(#mg-lw)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="36" cy="24" r="3.5" fill="#C4B5FD"/>
+  <text x="84" y="50" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', Inter, sans-serif" font-size="34" font-weight="700" letter-spacing="-0.8" fill="#F4F4F8">My<tspan fill="#A78BFA">Gent</tspan></text>
+</svg>

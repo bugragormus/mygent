@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>MyGent — Local AI Creator Studio for Apple Silicon</title>
+  <meta name="description" content="MyGent is a private, local-first AI content production studio for Apple Silicon: image generation, reference-first characters, multilingual voiceovers, and deterministic FFmpeg video assembly."/>
+  <link rel="icon" type="image/svg+xml" href="assets/mygent-icon.svg"/>
+  <style>
+    :root, [data-theme="dark"] {
+      --bg: #0D0D12; --surface: #16161F; --elev: #1F1F2C; --border: #2E2E3F;
+      --text: #F4F4F8; --muted: #A3A3B8; --accent: #7C3AED; --accent-soft: #A78BFA;
+      --warn: #F59E0B; --ok: #22C55E;
+    }
+    [data-theme="light"] {
+      --bg: #F7F7FA; --surface: #FFFFFF; --elev: #EFEFF5; --border: #DDDDE8;
+      --text: #12121A; --muted: #4B4B63; --accent: #6D28D9; --accent-soft: #7C3AED;
+      --warn: #B45309; --ok: #15803D;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; }
+    a { color: var(--accent-soft); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+    header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+    nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: var(--text); }
+    .brand img { width: 32px; height: 32px; }
+    .nav-links { display: flex; gap: 14px; font-size: 13px; flex-wrap: wrap; }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+    .controls { display: flex; gap: 8px; }
+    button.pill { background: var(--elev); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; font-size: 12px; cursor: pointer; font-weight: 600; }
+    button.pill:hover { border-color: var(--accent-soft); }
+    section { padding: 56px 0; border-bottom: 1px solid var(--border); }
+    .hero { padding: 72px 0 56px; text-align: center; }
+    .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--elev); border: 1px solid var(--border); color: var(--accent-soft); font-size: 12px; font-weight: 600; margin-bottom: 16px; }
+    h1 { font-size: clamp(32px, 5vw, 54px); letter-spacing: -1.2px; margin: 0 0 16px; line-height: 1.08; }
+    h2 { font-size: 28px; letter-spacing: -0.6px; margin: 0 0 10px; }
+    .lead { max-width: 680px; margin: 0 auto 28px; color: var(--muted); font-size: 17px; }
+    .cta-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .btn-primary { background: var(--accent); color: #fff; padding: 12px 22px; border-radius: 8px; font-weight: 600; border: none; display: inline-block; }
+    .btn-ghost { background: var(--surface); color: var(--text); padding: 12px 22px; border-radius: 8px; font-weight: 600; border: 1px solid var(--border); display: inline-block; }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-top: 24px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .card h3 { margin: 0 0 8px; font-size: 16px; }
+    .card p { margin: 0; color: var(--muted); font-size: 14px; }
+    .showcase img { width: 100%; border-radius: 8px; display: block; margin-bottom: 10px; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { background: var(--elev); font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+    .mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12px; }
+    .tag-ok { color: var(--ok); font-weight: 600; }
+    .tag-warn { color: var(--warn); font-weight: 600; }
+    .notice { margin-top: 18px; padding: 14px 16px; border-radius: 10px; background: var(--elev); border-left: 3px solid var(--warn); font-size: 13px; color: var(--muted); }
+    details { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-top: 10px; }
+    summary { cursor: pointer; font-weight: 600; }
+    details p { color: var(--muted); margin: 10px 0 0; font-size: 14px; }
+    footer { padding: 32px 0; text-align: center; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="container">
+    <nav aria-label="Main navigation">
+      <a href="#home" class="brand"><img src="assets/mygent-icon.svg" alt="MyGent"/><span>My<span style="color:var(--accent-soft)">Gent</span></span></a>
+      <div class="nav-links">
+        <a href="#features" data-en="Features" data-tr="Özellikler">Features</a>
+        <a href="#workflows" data-en="Workflows" data-tr="İş Akışları">Workflows</a>
+        <a href="#models" data-en="Models" data-tr="Modeller">Models</a>
+        <a href="#requirements" data-en="Requirements" data-tr="Sistem">Requirements</a>
+        <a href="#pricing" data-en="Pricing" data-tr="Fiyatlandırma">Pricing</a>
+        <a href="#download" data-en="Download" data-tr="İndir">Download</a>
+        <a href="#faq" data-en="FAQ" data-tr="SSS">FAQ</a>
+      </div>
+      <div class="controls">
+        <button class="pill" id="langBtn" aria-label="Switch language">TR</button>
+        <button class="pill" id="themeBtn" aria-label="Toggle dark or light theme">Light</button>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section id="home" class="hero">
+    <div class="container">
+      <span class="badge" data-en="Pre-release · Apple Silicon Local-First" data-tr="Ön Sürüm · Apple Silicon Yerel Öncelikli">Pre-release · Apple Silicon Local-First</span>
+      <h1 data-en="Your private AI creator studio on macOS." data-tr="macOS üzerinde gizlilik odaklı yapay zeka stüdyonuz.">Your private AI creator studio on macOS.</h1>
+      <p class="lead" data-en="Generate product photography, maintain reference-first fictional characters, synthesize Turkish &amp; English voiceovers, and assemble deterministic MP4 ads — 100% locally on Apple Silicon with human-in-the-loop approval." data-tr="Ürün fotoğrafları üretin, referans öncelikli kurgusal karakterler oluşturun, Türkçe ve İngilizce seslendirmeler sentezleyin ve deterministik MP4 reklamlar kurgulayın — Apple Silicon üzerinde %100 yerel ve insan onaylı.">Generate product photography, maintain reference-first fictional characters, synthesize Turkish &amp; English voiceovers, and assemble deterministic MP4 ads — 100% locally on Apple Silicon with human-in-the-loop approval.</p>
+      <div class="cta-row">
+        <a href="#download" class="btn-primary" data-en="Pre-release Status" data-tr="Ön Sürüm Durumu">Pre-release Status</a>
+        <a href="#models" class="btn-ghost" data-en="Explore 10 Verified Models" data-tr="10 Doğrulanmış Modeli Gör">Explore 10 Verified Models</a>
+      </div>
+      <div class="grid showcase" style="margin-top:40px;text-align:left">
+        <div class="card">
+          <img src="assets/showcase/mila_campaign.png" alt="Synthetic fictional character Mila holding a matte ceramic coffee mug, generated locally with FLUX.2 Klein 4B Q4"/>
+          <h3 data-en="Reference-First Character Ad" data-tr="Referans Öncelikli Karakter Reklamı">Reference-First Character Ad</h3>
+          <p class="mono">flux2-klein-4b-q4 · Reference Mode (0 LoRA)</p>
+        </div>
+        <div class="card">
+          <img src="assets/showcase/mila_ref_mode.png" alt="Clothing flexibility test showing crimson shirt instead of original navy sweater, generated locally with FLUX.2 Klein 4B Q4"/>
+          <h3 data-en="Flexible Clothing &amp; Scene Control" data-tr="Esnek Kıyafet ve Sahne Kontrolü">Flexible Clothing &amp; Scene Control</h3>
+          <p class="mono">flux2-klein-4b-q4 · Qwen2.5-VL reviewed</p>
+        </div>
+        <div class="card">
+          <img src="assets/showcase/desk_lamp_product.png" alt="Minimalist matte black desk lamp product shot generated locally with Z-Image Turbo Q4"/>
+          <h3 data-en="Local Product Photography" data-tr="Yerel Ürün Fotoğrafçılığı">Local Product Photography</h3>
+          <p class="mono">z-image-turbo-q4 · Apache-2.0</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="container">
+      <h2 data-en="Built for Real Local Production" data-tr="Gerçek Yerel Üretim İçin Tasarlandı">Built for Real Local Production</h2>
+      <div class="grid">
+        <div class="card"><h3 data-en="100% Local &amp; Private" data-tr="%100 Yerel ve Gizli">100% Local &amp; Private</h3><p data-en="Runs offline over loopback (127.0.0.1) with token auth, Keychain storage, and zero cloud inference fallbacks." data-tr="Token doğrulaması, Keychain saklama ve bulut bağımlılığı olmadan tamamen çevrimdışı (127.0.0.1) çalışır.">Runs offline over loopback (127.0.0.1) with token auth, Keychain storage, and zero cloud inference fallbacks.</p></div>
+        <div class="card"><h3 data-en="Reference-First Characters" data-tr="Referans Öncelikli Karakterler">Reference-First Characters</h3><p data-en="No training required to start producing consistent scenes. Optional LoRA registry &amp; Dataset Studio included." data-tr="Tutarlı sahneler için eğitim zorunlu değildir. İsteğe bağlı LoRA kaydı ve Veri Seti Stüdyosu dahildir.">No training required to start producing consistent scenes. Optional LoRA registry &amp; Dataset Studio included.</p></div>
+        <div class="card"><h3 data-en="Multilingual Voice Studio" data-tr="Çok Dilli Ses Stüdyosu">Multilingual Voice Studio</h3><p data-en="Local Kokoro 82M (English) and Chatterbox Multilingual V3 (Turkish, English + 21 languages) with real WAV/MP3 export." data-tr="Yerel Kokoro 82M (İngilizce) ve Chatterbox Multilingual V3 (Türkçe, İngilizce + 21 dil) ile gerçek WAV/MP3 dışa aktarım.">Local Kokoro 82M (English) and Chatterbox Multilingual V3 (Turkish, English + 21 languages) with real WAV/MP3 export.</p></div>
+        <div class="card"><h3 data-en="Deterministic Video Assembly" data-tr="Deterministik Video Kurgu">Deterministic Video Assembly</h3><p data-en="FFmpeg 9.1 Ken Burns pan/zoom, multi-scene concat, audio mixing, UTF-8 Turkish SRT subtitles, and 9:16/1:1/16:9 MP4 export. Generative video is currently deferred." data-tr="FFmpeg 9.1 Ken Burns hareket, çoklu sahne birleştirme, ses miksajı, UTF-8 Türkçe SRT altyazı ve 9:16/1:1/16:9 MP4 dışa aktarım. Üretken video şu an ertelenmiştir.">FFmpeg 9.1 Ken Burns pan/zoom, multi-scene concat, audio mixing, UTF-8 Turkish SRT subtitles, and 9:16/1:1/16:9 MP4 export. Generative video is currently deferred.</p></div>
+        <div class="card"><h3 data-en="License-Aware Exports" data-tr="Lisans Duyarlı Dışa Aktarım">License-Aware Exports</h3><p data-en="Tracks model, reference, adapter, and audio rights through derived assets. Blocks commercial export (HTTP 403) when restricted." data-tr="Model, referans, adaptör ve ses haklarını türev varlıklara taşır. Kısıtlı içeriklerde ticari dışa aktarımı engeller (HTTP 403).">Tracks model, reference, adapter, and audio rights through derived assets. Blocks commercial export (HTTP 403) when restricted.</p></div>
+        <div class="card"><h3 data-en="Combined Media Approval" data-tr="Birleşik Medya Onayı">Combined Media Approval</h3><p data-en="Image, audio, and video assets require explicit approval before packaging. Human approval never overrides license limits." data-tr="Görsel, ses ve video paketlenmeden önce açık onay gerektirir. İnsan onayı lisans kısıtlamalarını asla geçersiz kılmaz.">Image, audio, and video assets require explicit approval before packaging.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="workflows">
+    <div class="container">
+      <h2 data-en="Production Workflow Templates" data-tr="Üretim İş Akışı Şablonları">Production Workflow Templates</h2>
+      <div class="grid">
+        <div class="card"><h3 class="mono">tpl-product-photography-campaign</h3><p data-en="Brief → creative plan → product image generation → quality review → SeedVR2 enhancement → approval → package." data-tr="Brif → yaratıcı plan → ürün görseli üretimi → kalite kontrol → SeedVR2 iyileştirme → onay → paket.">Brief → creative plan → product image generation → quality review → SeedVR2 enhancement → approval → package.</p></div>
+        <div class="card"><h3 class="mono">tpl-character-ugc-campaign</h3><p data-en="Reference-first character generation, identity review, script writing, voiceover synthesis, and combined approval." data-tr="Referans öncelikli karakter üretimi, kimlik incelemesi, senaryo, seslendirme ve birleşik onay.">Reference-first character generation, identity review, script writing, voiceover synthesis, and combined approval.</p></div>
+        <div class="card"><h3 class="mono">tpl-character-video-campaign</h3><p data-en="Multi-scene Mila storyboard, Turkish/English VO, UTF-8 SRT subtitles, deterministic 1080p MP4 export." data-tr="Çoklu sahne senaryosu, TR/EN seslendirme, UTF-8 SRT altyazı ve deterministik 1080p MP4 dışa aktarım.">Multi-scene Mila storyboard, Turkish/English VO, UTF-8 SRT subtitles, deterministic 1080p MP4 export.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="models">
+    <div class="container">
+      <h2 data-en="Verified Local Model Inventory (10 Models)" data-tr="Doğrulanmış Yerel Model Envanteri (10 Model)">Verified Local Model Inventory (10 Models)</h2>
+      <table>
+        <thead><tr><th>Model ID</th><th data-en="Role" data-tr="Görev">Role</th><th>Runtime</th><th data-en="License" data-tr="Lisans">License</th><th data-en="Commercial Export" data-tr="Ticari Çıktı">Commercial Export</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">z-image-turbo-q4</td><td>Text-to-Image</td><td>mflux</td><td>Apache-2.0</td><td class="tag-ok">Allowed</td></tr>
+          <tr><td class="mono">flux2-klein-4b-q4</td><td>T2I / Image Edit / Multi-Ref</td><td>mflux</td><td>Apache-2.0</td><td class="tag-ok">Allowed</td></tr>
+          <tr><td class="mono">qwen3-4b-4bit</td><td>Planning / Scripts (default)</td><td>mlx-lm</td><td>Apache-2.0</td><td class="tag-ok">Allowed</td></tr>
+          <tr><td class="mono">qwen3-8b-4bit</td><td>Planning / Scripts (quality)</td><td>mlx-lm</td><td>Apache-2.0</td><td class="tag-ok">Allowed</td></tr>
+          <tr><td class="mono">qwen2.5-vl-7b-4bit</td><td>Visual Review &amp; Captioning</td><td>mlx-vlm</td><td>Apache-2.0</td><td class="tag-ok">Allowed</td></tr>
+          <tr><td class="mono">photoagent-ugc-reward-7b-gguf</td><td>Aesthetic Rating (1–5)</td><td>llama.cpp</td><td>MIT</td><td class="tag-ok">Allowed</td></tr>
+          <tr><td class="mono">seedvr2-3b</td><td>Super-Resolution</td><td>mflux</td><td>Apache-2.0</td><td class="tag-ok">Allowed</td></tr>
+          <tr><td class="mono">kokoro-82m-bf16</td><td>English TTS (6 presets)</td><td>mlx-audio</td><td>Apache-2.0</td><td class="tag-ok">Allowed</td></tr>
+          <tr><td class="mono">chatterbox-mtl-v3</td><td>Multilingual TTS (TR + EN + 21)</td><td>mlx-audio</td><td>MIT</td><td class="tag-ok">Allowed</td></tr>
+          <tr><td class="mono">chatr-omni-2.1-mlx-4bit</td><td>Experimental T2I / Edit</td><td>mflux</td><td>qwen-research</td><td class="tag-warn">Restricted (403)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="requirements">
+    <div class="container">
+      <h2 data-en="System Requirements" data-tr="Sistem Gereksinimleri">System Requirements</h2>
+      <div class="grid">
+        <div class="card"><h3 data-en="Tested Reference Machine" data-tr="Test Edilen Donanım">Tested Reference Machine</h3><p>Apple M4 Pro · 20-core GPU · 24 GB unified memory · macOS arm64.</p></div>
+        <div class="card"><h3 data-en="Storage Budget" data-tr="Depolama Gereksinimi">Storage Budget</h3><p data-en="Recommended minimum 30 GiB free disk reserve beyond installed model weights and working outputs." data-tr="Yüklü model ağırlıkları ve çıktı dosyaları dışında en az 30 GiB boş disk alanı önerilir.">Recommended minimum 30 GiB free disk reserve beyond installed model weights and working outputs.</p></div>
+        <div class="card"><h3 data-en="Core Dependencies" data-tr="Temel Bağımlılıklar">Core Dependencies</h3><p class="mono">MLX · mflux 0.25.0 · mlx-audio · llama.cpp · FFmpeg 9.1 · SwiftUI / AVKit</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing">
+    <div class="container">
+      <h2 data-en="Pricing" data-tr="Fiyatlandırma">Pricing</h2>
+      <div class="notice" data-en="Pricing is currently unpublished and awaiting owner approval prior to Phase 8 commercial distribution. No subscription tiers or prices are announced yet." data-tr="Fiyatlandırma şu anda yayınlanmamıştır ve Faz 8 ticari dağıtım öncesinde proje sahibi onayını beklemektedir. Henüz plan veya ücret duyurulmamıştır.">Pricing is currently unpublished and awaiting owner approval prior to Phase 8 commercial distribution. No subscription tiers or prices are announced yet.</div>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="container">
+      <h2 data-en="Download &amp; Documentation" data-tr="İndirme ve Dokümantasyon">Download &amp; Documentation</h2>
+      <div class="notice" data-en="Public downloads are intentionally paused until Apple Developer code signing, notarization, and clean-Mac verification (Phase 8) are complete. Current builds are ad-hoc signed local previews." data-tr="Genel indirmeler; Apple Developer kod imzalama, notarizasyon ve temiz Mac doğrulaması (Faz 8) tamamlanana kadar duraklatılmıştır. Mevcut sürümler yerel ad-hoc imzalı önizlemelerdir.">Public downloads are intentionally paused until Apple Developer code signing, notarization, and clean-Mac verification (Phase 8) are complete. Current builds are ad-hoc signed local previews.</div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="container">
+      <h2 data-en="Frequently Asked Questions" data-tr="Sıkça Sorulan Sorular">Frequently Asked Questions</h2>
+      <details><summary data-en="Does MyGent support generative AI video today?" data-tr="MyGent bugün üretken yapay zeka video destekliyor mu?">Does MyGent support generative AI video today?</summary><p data-en="No. Current V1 ships deterministic FFmpeg 9.1 video assembly (Ken Burns pan/zoom, multi-scene concatenation, audio mixing, and UTF-8 SRT subtitles). Generative video is deferred until commercial models fit cleanly within local disk and memory budgets." data-tr="Hayır. Mevcut V1, deterministik FFmpeg 9.1 video kurgu (Ken Burns, çoklu sahne birleştirme, ses miksajı ve UTF-8 SRT altyazı) sunar. Üretken video, yerel disk ve bellek bütçesine uyan ticari modeller doğrulanana kadar ertelenmiştir.">No. Current V1 ships deterministic FFmpeg 9.1 video assembly (Ken Burns pan/zoom, multi-scene concatenation, audio mixing, and UTF-8 SRT subtitles). Generative video is deferred until commercial models fit cleanly within local disk and memory budgets.</p></details>
+      <details><summary data-en="Do I need to train a LoRA to keep character consistency?" data-tr="Karakter tutarlılığı için LoRA eğitimi gerekli mi?">Do I need to train a LoRA to keep character consistency?</summary><p data-en="No. MyGent uses a reference-first architecture with FLUX.2 Klein 4B multi-reference conditioning. LoRA training remains optional and experimental on 24 GB unified memory." data-tr="Hayır. MyGent, FLUX.2 Klein 4B çoklu referans koşullandırmasıyla referans öncelikli çalışır. LoRA eğitimi 24 GB bellekte isteğe bağlı ve deneyseldir.">No. MyGent uses a reference-first architecture with FLUX.2 Klein 4B multi-reference conditioning. LoRA training remains optional and experimental on 24 GB unified memory.</p></details>
+      <details><summary data-en="Can I export assets from research-only models commercially?" data-tr="Araştırma amaçlı modellerden ticari çıktı alabilir miyim?">Can I export assets from research-only models commercially?</summary><p data-en="No. Assets derived from restricted models such as ChatR Omni 2.1 (qwen-research) are automatically blocked from commercial export (HTTP 403), even after human approval." data-tr="Hayır. ChatR Omni 2.1 (qwen-research) gibi kısıtlı modellerden türetilen varlıklar, insan onayından sonra bile ticari dışa aktarıma otomatik olarak kapatılır (HTTP 403).">No. Assets derived from restricted models such as ChatR Omni 2.1 (qwen-research) are automatically blocked from commercial export (HTTP 403), even after human approval.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container">
+    <span>© 2026 MyGent — Local AI Creator Studio · </span>
+    <span data-en="Built for Apple Silicon. Pre-release documentation." data-tr="Apple Silicon için geliştirildi. Ön sürüm dokümantasyonu.">Built for Apple Silicon. Pre-release documentation.</span>
+  </div>
+</footer>
+
+<script>
+  const html = document.documentElement;
+  const langBtn = document.getElementById('langBtn');
+  const themeBtn = document.getElementById('themeBtn');
+  let lang = 'en';
+  langBtn.addEventListener('click', () => {
+    lang = lang === 'en' ? 'tr' : 'en';
+    html.lang = lang;
+    langBtn.textContent = lang === 'en' ? 'TR' : 'EN';
+    document.querySelectorAll('[data-en]').forEach(el => {
+      el.textContent = el.getAttribute('data-' + lang);
+    });
+  });
+  themeBtn.addEventListener('click', () => {
+    const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    html.setAttribute('data-theme', next);
+    themeBtn.textContent = next === 'dark' ? 'Light' : 'Dark';
+  });
+</script>
+</body>
+</html>
