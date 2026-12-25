@@ -35,8 +35,9 @@
     section { padding: 56px 0; border-bottom: 1px solid var(--border); }
     .hero { padding: 72px 0 56px; text-align: center; }
     .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--elev); border: 1px solid var(--border); color: var(--accent-soft); font-size: 12px; font-weight: 600; margin-bottom: 16px; }
-    h1 { font-size: clamp(32px, 5vw, 54px); letter-spacing: -1.2px; margin: 0 0 16px; line-height: 1.08; }
-    h2 { font-size: 28px; letter-spacing: -0.6px; margin: 0 0 10px; }
+    h1 { font-size: clamp(32px, 5vw, 54px); letter-spacing: -0.025em; margin: 0 0 16px; line-height: 1.08; }
+    h2 { font-size: 28px; letter-spacing: -0.015em; margin: 0 0 10px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
     .lead { max-width: 680px; margin: 0 auto 28px; color: var(--muted); font-size: 17px; }
     .cta-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
     .btn-primary { background: var(--accent); color: #fff; padding: 12px 22px; border-radius: 8px; font-weight: 600; border: none; display: inline-block; }
@@ -52,7 +53,7 @@
     .mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12px; }
     .tag-ok { color: var(--ok); font-weight: 600; }
     .tag-warn { color: var(--warn); font-weight: 600; }
-    .notice { margin-top: 18px; padding: 14px 16px; border-radius: 10px; background: var(--elev); border-left: 3px solid var(--warn); font-size: 13px; color: var(--muted); }
+    .notice { margin-top: 18px; padding: 14px 16px; border-radius: 10px; background: color-mix(in srgb, var(--warn) 8%, var(--elev)); border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--border)); font-size: 13px; color: var(--muted); }
     details { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-top: 10px; }
     summary { cursor: pointer; font-weight: 600; }
     details p { color: var(--muted); margin: 10px 0 0; font-size: 14px; }
@@ -91,6 +92,7 @@
         <a href="#download" class="btn-primary" data-en="Pre-release Status" data-tr="Ön Sürüm Durumu">Pre-release Status</a>
         <a href="#models" class="btn-ghost" data-en="Explore 10 Verified Models" data-tr="10 Doğrulanmış Modeli Gör">Explore 10 Verified Models</a>
       </div>
+      <h2 class="sr-only" data-en="Showcase Outputs" data-tr="Örnek Çıktılar">Showcase Outputs</h2>
       <div class="grid showcase" style="margin-top:40px;text-align:left">
         <div class="card">
           <img src="assets/showcase/mila_campaign.png" alt="Synthetic fictional character Mila holding a matte ceramic coffee mug, generated locally with FLUX.2 Klein 4B Q4"/>
