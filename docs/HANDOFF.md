@@ -1,11 +1,11 @@
 # Handoff — MyGent (Local AI Creator Studio)
 
 **Updated:** 2026-12-25  
-**Phase Status:** **Phase 8 (Commercial Release Preparation) COMPLETE — `v1.0.0-rc1` local DMG verified; stopping before public launch.**  
+**Phase Status:** **Phase 8.1 (Guided Bootstrapper — `v1.0.0-rc2`) COMPLETE** — stopping cleanly before public launch.  
 **Branch / Remote:** `main` → `https://github.com/bugragormus/mygent.git`
 
-## Release Candidate Summary
-- **RC DMG:** `dist/MyGent-1.0.0-rc1-arm64.dmg` (`1.9 MB`, SHA-256 `35c681ba4a246609e95fccfe657ea48e7a79d357a083ddbcdfbc29b962907cfd`, ad-hoc signed locally).
-- **Packaging scripts:** `scripts/build_release_dmg.sh` (supports `CODESIGN_IDENTITY` + `NOTARY_PROFILE`), `desktop/MyGent.entitlements`, `scripts/package_app.sh` (`xattr -cr` fix).
-- **Docs:** `docs/phase8/PRIVACY_POLICY.md`, `THIRD_PARTY_NOTICES.md`, `RELEASE_NOTES_V1.0.0-rc1.md`, `PHASE8_ACCEPTANCE_REPORT.md`.
-- **External blockers before public launch:** Apple Developer ID certificate, notarization profile, clean-Mac Gatekeeper test, owner pricing/download approval, and FFmpeg LGPL/GPL bundling audit.
+## `v1.0.0-rc2` Summary
+- **DMG:** `dist/MyGent-1.0.0-rc2-arm64.dmg` (`3.2 MB`, SHA-256 `21db6fd6afdbad33aa23f98e3f3470260119a3b6d6d63b99ef457e58f3668848`, ad-hoc signed locally).
+- **Bundled resources:** `AppIcon.icns`, `bootstrap_mygent.sh`, `backend/` (`src`, `pyproject.toml`, `uv.lock`), `THIRD_PARTY_NOTICES.md`.
+- **Native UI:** `FirstLaunchSetupView.swift` under sidebar `Runtime Setup`.
+- **Remaining blockers:** clean-Mac VM test, FFmpeg LGPL/AVFoundation swap if bundled, `CODESIGN_IDENTITY` + `NOTARY_PROFILE` for public distribution.

@@ -15,6 +15,7 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
     case quality
     case models
     case assets
+    case setup
     case settings
 
     public var id: String { rawValue }
@@ -35,6 +36,7 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
         case .quality: return AppStrings.t("Quality Lab", tr: "Kalite Lab")
         case .models: return AppStrings.t("Model Hub", tr: "Model Merkezi")
         case .assets: return AppStrings.t("Assets", tr: "Görseller")
+        case .setup: return AppStrings.t("Runtime Setup", tr: "Kurulum")
         case .settings: return AppStrings.t("Settings", tr: "Ayarlar")
         }
     }
@@ -55,6 +57,7 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
         case .quality: return "checkmark.seal"
         case .models: return "shippingbox"
         case .assets: return "square.grid.2x2"
+        case .setup: return "wrench.and.screwdriver"
         case .settings: return "gearshape"
         }
     }
@@ -121,6 +124,7 @@ public struct ContentView: View {
                     sidebarRow(.assets)
                 }
                 Section {
+                    sidebarRow(.setup)
                     sidebarRow(.settings)
                 }
             }
@@ -236,6 +240,8 @@ public struct ContentView: View {
             ModelHubView(vm: vm)
         case .assets:
             assetsView
+        case .setup:
+            FirstLaunchSetupView()
         case .settings:
             SettingsWorkspaceView(vm: vm, backend: backend, appearanceRaw: $appearanceRaw, languageRaw: $languageRaw)
         }

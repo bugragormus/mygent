@@ -12,8 +12,17 @@ cd "${ROOT}/desktop"
 swift build -c release
 
 rm -rf "${BUNDLE_DIR}"
-mkdir -p "${MACOS_DIR}" "${CONTENTS_DIR}/Resources"
+mkdir -p "${MACOS_DIR}" "${CONTENTS_DIR}/Resources/backend"
 cp "${ROOT}/desktop/.build/release/CreatorStudioApp" "${MACOS_DIR}/CreatorStudioApp"
+# Bundle Guided Bootstrapper components, backend source, legal notices, and macOS AppIcon
+cp "${ROOT}/brand/AppIcon.icns" "${CONTENTS_DIR}/Resources/AppIcon.icns"
+cp "${ROOT}/scripts/bootstrap_mygent.sh" "${CONTENTS_DIR}/Resources/bootstrap_mygent.sh"
+chmod +x "${CONTENTS_DIR}/Resources/bootstrap_mygent.sh"
+cp -R "${ROOT}/backend/src" "${CONTENTS_DIR}/Resources/backend/src"
+cp "${ROOT}/backend/pyproject.toml" "${CONTENTS_DIR}/Resources/backend/pyproject.toml"
+cp "${ROOT}/backend/uv.lock" "${CONTENTS_DIR}/Resources/backend/uv.lock"
+cp "${ROOT}/docs/phase8/THIRD_PARTY_NOTICES.md" "${CONTENTS_DIR}/Resources/THIRD_PARTY_NOTICES.md"
+find "${CONTENTS_DIR}/Resources/backend" -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
 
 cat > "${CONTENTS_DIR}/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -28,12 +37,14 @@ cat > "${CONTENTS_DIR}/Info.plist" <<'EOF'
   <string>MyGent</string>
   <key>CFBundleDisplayName</key>
   <string>MyGent — Local AI Creator Studio</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.0.0-rc1</string>
+  <string>1.0.0-rc2</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>2</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>NSHighResolutionCapable</key>
