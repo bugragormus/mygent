@@ -1,0 +1,14 @@
+{
+  "model_id": "chatr-omni-2.1-mlx-4bit",
+  "revision": "2f02ad877d551717c1e203d62e386ccf58ea6c2e",
+  "license": "qwen-research",
+  "commercial_status": "restricted",
+  "offline_env": true,
+  "size": "512x512",
+  "steps": 8,
+  "seed": 9401,
+  "latency_s": 26.31,
+  "byte_size": 250369,
+  "sha256": "09f1ab779d77d3822595d9c44bfad43f6c7ac6b811502bbd0fc713220ac6a20b",
+  "peak_mlx_mb": null
+}

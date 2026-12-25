@@ -1,0 +1,50 @@
+[
+  {
+    "model_id": "qwen3-4b-4bit",
+    "task": "tr_ad",
+    "latency_s": 3.91,
+    "rc": 0,
+    "json_valid": null,
+    "sample": "<think>\nOkay, the user wants a two-sentence Turkish advertisement for a ceramic coffee cup. Let me start by thinking about the key elements of a good ad. It needs to be concise and catchy. First, I should highlight the ceramic material, may"
+  },
+  {
+    "model_id": "qwen3-4b-4bit",
+    "task": "en_ad",
+    "latency_s": 3.31,
+    "rc": 0,
+    "json_valid": null,
+    "sample": "<think>\nOkay, the user wants a 2-sentence English ad voiceover for a matte ceramic coffee mug. Let me start by understanding the key elements here. The product is a matte ceramic mug, so I need to highlight its features. Matte finish is imp"
+  },
+  {
+    "model_id": "qwen3-4b-4bit",
+    "task": "json_plan",
+    "latency_s": 3.27,
+    "rc": 0,
+    "json_valid": false,
+    "sample": "<think>\nOkay, the user wants me to generate a JSON for a coffee mug campaign. Let me start by understanding the requirements. The JSON needs keys: title, language, and scenes, which is an array of two short strings. \n\nFirst, the title. It s"
+  },
+  {
+    "model_id": "qwen3-8b-4bit",
+    "task": "tr_ad",
+    "latency_s": 5.57,
+    "rc": 0,
+    "json_valid": null,
+    "sample": "<think>\nOkay, the user wants a 2-sentence Turkish advertisement for a ceramic coffee cup. Let me start by understanding the key points. The product is a ceramic coffee cup, so I need to highlight its qualities. Ceramic is known for being du"
+  },
+  {
+    "model_id": "qwen3-8b-4bit",
+    "task": "en_ad",
+    "latency_s": 4.94,
+    "rc": 0,
+    "json_valid": null,
+    "sample": "<think>\nOkay, the user wants a 2-sentence English ad voiceover for a matte ceramic coffee mug. Let me start by understanding the product. Matte ceramic mugs are usually appreciated for their smooth, non-glossy finish, which feels more premi"
+  },
+  {
+    "model_id": "qwen3-8b-4bit",
+    "task": "json_plan",
+    "latency_s": 4.75,
+    "rc": 0,
+    "json_valid": false,
+    "sample": "<think>\nOkay, the user wants me to return only valid JSON with specific keys: title, language, and scenes. The scenes should be an array of two short strings for a coffee mug campaign. Let me break this down.\n\nFirst, the title should be som"
+  }
+]

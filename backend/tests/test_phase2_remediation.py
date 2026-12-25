@@ -49,7 +49,9 @@ def test_registry_contains_all_active_models(tmp_path: Path) -> None:
             assert required in models
             assert models[required]["commercial_status"] == "allowed"
             assert models[required]["revision"] != "unpinned"
-        assert models["chatr-omni-2.1-mlx-4bit"]["commercial_status"] == "unknown"
+        assert models["qwen3-8b-4bit"]["commercial_status"] == "allowed"
+        assert models["qwen3-8b-4bit"]["revision"] != "unpinned"
+        assert models["chatr-omni-2.1-mlx-4bit"]["commercial_status"] == "restricted"
 
 
 def test_mflux_adapter_routes_every_architecture_explicitly(tmp_path: Path) -> None:
@@ -107,11 +109,21 @@ def test_mflux_adapter_routes_every_architecture_explicitly(tmp_path: Path) -> N
         assert cmd_f_edit[0] == "mflux-generate-flux2-edit"
         assert "--image-paths" in cmd_f_edit
 
-        # ChatR unverified architecture -> explicitly rejected
+        # ChatR Omni 2.1 routes explicitly to qwen-2.1 CLI (verified offline in Phase 6.4B)
+        cmd_c, _ = adapter.build_command(
+            c_model,
+            GenerationRequest(model_id=c_model.id, prompt="test", width=512, height=512, steps=8),
+            out,
+            resolve_executable=False,
+        )
+        assert cmd_c[0] == "mflux-generate-qwen-2.1"
+
+        # Truly unverified architecture -> explicitly rejected
+        fake_model = c_model.model_copy(update={"id": "fake-unverified", "architecture": "unverified-future-arch"})
         with pytest.raises(AdapterError) as exc_c:
             adapter.build_command(
-                c_model,
-                GenerationRequest(model_id=c_model.id, prompt="test"),
+                fake_model,
+                GenerationRequest(model_id=fake_model.id, prompt="test"),
                 out,
                 resolve_executable=False,
             )
@@ -123,14 +135,19 @@ def test_mflux_adapter_routes_every_architecture_explicitly(tmp_path: Path) -> N
 def test_admission_enforces_constraints_and_unsupported_models(tmp_path: Path) -> None:
     app = create_app(_settings(tmp_path), adapter=MockAdapter())
     with TestClient(app) as client:
-        # ChatR rejected at API admission time
-        chatr = client.post(
+        # Unverified / unsupported architecture rejected at API admission time
+        with app.state.repo._lock, app.state.repo.conn:
+            app.state.repo.conn.execute(
+                "INSERT INTO models (id, repo, revision, runtime, architecture, capabilities, quantization, disk_bytes, license, commercial_status, validation_status, schema_version, created_at, updated_at) "
+                "VALUES ('fake-arch', 'org/fake', 'unpinned', 'mflux', 'unknown-arch', '[\"text-to-image\"]', 'q4', 1024, 'unknown', 'unknown', 'experimental', 1, '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')"
+            )
+        bad_arch = client.post(
             "/jobs/generate",
             headers=HEADERS,
-            json={"model_id": "chatr-omni-2.1-mlx-4bit", "prompt": "test"},
+            json={"model_id": "fake-arch", "prompt": "test"},
         )
-        assert chatr.status_code == 400
-        assert chatr.json()["detail"]["code"] == "UNSUPPORTED_ARCHITECTURE"
+        assert bad_arch.status_code == 400
+        assert bad_arch.json()["detail"]["code"] == "UNSUPPORTED_ARCHITECTURE"
 
         # Excessive resolution rejected for Z-Image Q4 (safe max 1024x1024)
         big = client.post(
@@ -287,10 +304,15 @@ def test_model_download_validation_and_checksum(tmp_path: Path) -> None:
     app = create_app(_settings(tmp_path), adapter=MockAdapter())
     with TestClient(app) as client:
         # Unpinned revision refused explicitly
+        with app.state.repo._lock, app.state.repo.conn:
+            app.state.repo.conn.execute(
+                "INSERT OR IGNORE INTO models (id, repo, revision, runtime, architecture, capabilities, quantization, disk_bytes, license, commercial_status, validation_status, schema_version, created_at, updated_at) "
+                "VALUES ('unpinned-test-model', 'org/unpinned', 'unpinned', 'mflux', 's3-dit-z-image-turbo', '[\"text-to-image\"]', 'q4', 1024, 'unknown', 'unknown', 'experimental', 1, '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')"
+            )
         unpinned = client.post(
             "/models/download",
             headers=HEADERS,
-            json={"model_id": "chatr-omni-2.1-mlx-4bit"},
+            json={"model_id": "unpinned-test-model"},
         )
         assert unpinned.status_code == 400
         assert unpinned.json()["detail"]["code"] == "UNPINNED_REVISION"

@@ -85,7 +85,7 @@ def test_api_auth_required_and_health_public(tmp_path: Path) -> None:
         assert resp.status_code == 200
         models = {m["id"]: m for m in resp.json()}
         assert models["z-image-turbo-q4"]["commercial_status"] == "allowed"
-        assert models["chatr-omni-2.1-mlx-4bit"]["commercial_status"] == "unknown"
+        assert models["chatr-omni-2.1-mlx-4bit"]["commercial_status"] == "restricted"
 
 
 def test_generate_approve_and_commercial_gate(tmp_path: Path) -> None:

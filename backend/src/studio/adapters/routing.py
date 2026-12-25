@@ -45,6 +45,17 @@ ARCHITECTURE_ROUTES: dict[str, ArchitectureRoute] = {
         default_steps=4,
         estimated_peak_memory_mb=6144.0,
     ),
+    "qwen-image-2.1-omni": ArchitectureRoute(
+        architecture="qwen-image-2.1-omni",
+        t2i_executable="mflux-generate-qwen-2.1",
+        edit_executable="mflux-generate-qwen-2.1-edit",
+        base_model="qwen-image-2.1",
+        max_width=1024,
+        max_height=1024,
+        max_steps=20,
+        default_steps=8,
+        estimated_peak_memory_mb=10240.0,
+    ),
 }
 
 

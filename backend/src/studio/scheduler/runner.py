@@ -321,7 +321,7 @@ class Scheduler:
                     "scale": float(req.lora_scale),
                 }
                 if not lora["commercial_allowed"]:
-                    inherited_status = CommercialStatus.RESEARCH_ONLY
+                    inherited_status = CommercialStatus.RESTRICTED
 
             with self.acquire_heavy_slot(cancel_event, owner=f"job:{job.id[:8]}"):
                 self.adapter.load(model)
