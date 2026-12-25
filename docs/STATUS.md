@@ -1,7 +1,7 @@
 # Status — Local AI Creator Studio
 
 Son güncelleme: 2026-12-25  
-Aktif milestone: **Phase 3 / M3.3 — Intelligent Quality & Revision Engine** (M3.2 tamamlandı & push edildi)
+Aktif milestone: **Phase 3 (M3.1–M3.7) — TAMAMLANDI** (Phase 4 veya yeni tasarım için kullanıcı onayı bekleniyor)
 
 ## Cihaz ve Ortam Özeti
 | Bileşen | Değer | Durum |
@@ -113,7 +113,8 @@ Aktif milestone: **Phase 3 / M3.3 — Intelligent Quality & Revision Engine** (M
 - [x] **PASS** — `swift build && swift test` (`3 passed, 0 failed`), release `.app` paketi (`3.79 s`).
 
 ### Phase 3 / M3.7 — Validation
-- [ ] **IN PROGRESS** — 30 dakikalık sürdürülebilir mixed-model üretim testi (`scripts/phase3_soak_30m.py`).
+- [x] **PASS** — 30 dakikalık sürdürülebilir mixed-model üretim testi ([scripts/phase3_soak_30m.py](../scripts/phase3_soak_30m.py)): **`35/35` succeeded, `0` failed**, **`1835.25 s` (30m 35s)**, **`7/7` cancel check PASS**, boş bellek **`%74 → %70`**, swap delta **`-104.0 MB`**, termal uyarı **yok**.
+- Rapor: [COMPLETION_REPORT.md](phase3/COMPLETION_REPORT.md)
 
 ### M6 — Distribution & Polish
 - [x] **PASS** — Asenkron `POST /workflows/run` (`202 Accepted`) + canlı SSE `/events` istemcisi.

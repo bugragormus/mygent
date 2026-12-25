@@ -47,3 +47,11 @@ Script: [benchmark_zimage.py](../scripts/benchmark_zimage.py) (`--mlx-cache-limi
 - Toplam süre: **`78.63 s`** (Kampanya **`63.37 s`**, FLUX.2 edit **`15.18 s`**)
 - Peak MLX: Z-Image **`4311.0 MB`**, FLUX.2 edit **`3840.0 MB`**
 - Bellek: boş `%71 → %68` · swap delta **`-16.0 MB`** · termal uyarı: **yok**
+
+## M3.7 — 30 Dakikalık Sürdürülebilir Mixed-Model Üretim Testi
+- Script: [phase3_soak_30m.py](../scripts/phase3_soak_30m.py) · Rapor: [COMPLETION_REPORT.md](phase3/COMPLETION_REPORT.md)
+- Kapsam: `35` döngü (`Qwen3-4B-4bit` → `Z-Image Turbo Q4` → `Qwen2.5-VL-7B-Instruct-4bit` → `FLUX.2 Klein 4B Q4` edit + her 5 döngüde mid-flight cancel testi)
+- Süre: **`1835.25 s` (30 dk 35 sn)** (`2026-12-25T02:59:06Z` → `03:29:42Z`)
+- Sonuç: **`35 / 35` succeeded, `0` failed** · cancel checks: **`7 / 7` passed**
+- Bellek: boş `%74 → %70` (en düşük `%70`) · swap `3975.38 MB → 3871.38 MB` (**`-104.0 MB` delta**)
+- Termal (`pmset -g therm`): **termal / performans / CPU güç uyarısı yok**
