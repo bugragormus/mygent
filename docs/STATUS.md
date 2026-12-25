@@ -1,7 +1,7 @@
 # Status — Local AI Creator Studio
 
 Son güncelleme: 2026-12-25  
-Aktif milestone: **Phase 3 (M3.1–M3.7) — TAMAMLANDI** (Phase 4 veya yeni tasarım için kullanıcı onayı bekleniyor)
+Aktif milestone: **Phase 4 (P4.0–P4.5) — TAMAMLANDI** (Phase 5 için kullanıcı onayı bekleniyor)
 
 ## Cihaz ve Ortam Özeti
 | Bileşen | Değer | Durum |
@@ -115,6 +115,14 @@ Aktif milestone: **Phase 3 (M3.1–M3.7) — TAMAMLANDI** (Phase 4 veya yeni tas
 ### Phase 3 / M3.7 — Validation
 - [x] **PASS** — 30 dakikalık sürdürülebilir mixed-model üretim testi ([scripts/phase3_soak_30m.py](../scripts/phase3_soak_30m.py)): **`35/35` succeeded, `0` failed**, **`1835.25 s` (30m 35s)**, **`7/7` cancel check PASS**, boş bellek **`%74 → %70`**, swap delta **`-104.0 MB`**, termal uyarı **yok**.
 - Rapor: [COMPLETION_REPORT.md](phase3/COMPLETION_REPORT.md)
+
+### Phase 4 — Professional Native macOS UI/UX (P4.0–P4.5)
+- [x] **PASS** — P4.0 envanter, OpenAPI rota matrisi (46 rota), `KNOWN_ISSUES.md` mutabakatı (`2a50eb9`).
+- [x] **PASS** — P4.1 Graphite + Electric Violet tasarım sistemi (`Theme.swift`, `Components.swift`), 11 bölümlü grouped sidebar, 28 pt `ResourceStatusBar`.
+- [x] **PASS** — P4.2–P4.4 tüm 11 ekran (`Overview`, `Projects`, `Characters`, `Image Studio`, `Production`, `Agent Studio`, `Workflows`, `Quality Lab`, `Model Hub`, `Assets`, `Settings`), TR/EN `AppLanguage`, Keychain, `BackendManager`, `GET /projects/{id}/assignments`.
+- [x] **PASS** — P4.5: backend **`34 passed, 1 skipped`**, Swift **`4 passed`**, release `.app` paketi (**`7.46 s`**).
+- [ ] **NOT RUN** — Etkileşimli GUI oturumunda 11 ekran Dark/Light ekran görüntüsü & VoiceOver testi ([SCREENSHOT_INDEX.md](phase4/SCREENSHOT_INDEX.md)).
+- Raporlar: [IMPLEMENTATION_REPORT.md](phase4/IMPLEMENTATION_REPORT.md)
 
 ### M6 — Distribution & Polish
 - [x] **PASS** — Asenkron `POST /workflows/run` (`202 Accepted`) + canlı SSE `/events` istemcisi.

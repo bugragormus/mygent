@@ -82,6 +82,10 @@ def test_projects_crud_assignments_and_default_workflow(tmp_path: Path) -> None:
         assert assign.status_code == 201
         assert "campaign-planner" in assign.json()["agents"]
 
+        read_assign = client.get(f"/projects/{pid}/assignments", headers=HEADERS)
+        assert read_assign.status_code == 200
+        assert "campaign-planner" in read_assign.json()["agents"]
+
         assets = client.get(f"/projects/{pid}/assets", headers=HEADERS).json()
         assert assets == []
 

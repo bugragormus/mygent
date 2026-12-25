@@ -38,103 +38,163 @@ public struct ProjectRecord: Codable, Identifiable, Sendable {
 }
 
 public struct AgentStudioView: View {
-    public let agents: [AgentProfileRecord]
-    public let onRefresh: () -> Void
+    @Environment(\.theme) private var theme
+    @ObservedObject var vm: StudioViewModel
+    @State private var search: String = ""
+    @State private var selectedID: String?
+    @State private var draftName: String = ""
+    @State private var draftDesc: String = ""
+    @State private var draftPrompt: String = ""
+    @State private var draftModel: String = "qwen3-4b-4bit"
+    @State private var draftRetries: Int = 2
+    @State private var draftBudget: Int = 120
+    @State private var draftEnabled: Bool = true
+    @State private var memKey: String = ""
+    @State private var memValue: String = ""
 
-    public init(agents: [AgentProfileRecord], onRefresh: @escaping () -> Void) {
-        self.agents = agents
-        self.onRefresh = onRefresh
+    public init(vm: StudioViewModel) {
+        self.vm = vm
+    }
+
+    private var filtered: [AgentProfileRecord] {
+        if search.trimmingCharacters(in: .whitespaces).isEmpty { return vm.agents }
+        return vm.agents.filter { $0.name.localizedCaseInsensitiveContains(search) || $0.role.localizedCaseInsensitiveContains(search) }
+    }
+
+    private var selected: AgentProfileRecord? {
+        vm.agents.first(where: { $0.id == selectedID }) ?? filtered.first
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(AppStrings.t("Agent Studio", tr: "Ajan Stüdyosu"))
-                    .font(.title3.bold())
-                Spacer()
-                Button(AppStrings.t("Refresh", tr: "Yenile"), action: onRefresh)
-                    .accessibilityLabel("Refresh agent profiles")
+        VStack(spacing: 0) {
+            WorkspaceHeader(
+                AppStrings.t("Agent Studio", tr: "Ajan Stüdyosu"),
+                subtitle: AppStrings.t("Configurable templates, permissions, memory, and execution logs", tr: "Yapılandırılabilir şablonlar, izinler, bellek ve çalışma günlükleri")
+            ) {
+                Button(AppStrings.t("Refresh", tr: "Yenile")) { Task { await vm.refreshAll() } }
+                    .buttonStyle(.bordered)
             }
-            if agents.isEmpty {
-                ContentUnavailableView(
-                    AppStrings.t("No Agents Loaded", tr: "Ajan Bulunamadı"),
-                    systemImage: "person.3",
-                    description: Text(AppStrings.t("Connect to the local API to view configured agent templates.", tr: "Ajan şablonlarını görmek için yerel API'ye bağlanın."))
-                )
-            } else {
-                List(agents) { a in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(a.name).font(.headline)
-                            if a.isTemplate {
-                                Text("TEMPLATE")
-                                    .font(.caption2.bold())
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 2)
-                                    .background(Color.accentColor.opacity(0.18))
-                                    .cornerRadius(4)
+            HSplitView {
+                VStack(spacing: 0) {
+                    TextField(AppStrings.t("Search agents…", tr: "Ajan ara…"), text: $search)
+                        .textFieldStyle(.roundedBorder)
+                        .padding(Spacing.sm)
+                    List(filtered, selection: $selectedID) { a in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text(a.name).font(AppTypography.body.weight(.medium))
+                                Spacer()
+                                if a.isTemplate { StatusBadge("TPL", tone: .accent) }
                             }
-                            Spacer()
-                            Text(a.enabled ? "ON" : "OFF")
-                                .font(.caption2.bold())
-                                .foregroundStyle(a.enabled ? .green : .secondary)
+                            Text("\(a.role) · \(a.modelID)").font(AppTypography.mono).foregroundStyle(theme.textMuted)
                         }
-                        Text("\(a.role) · \(a.modelID) (\(a.runtime)) · retries: \(a.maxRetries) · budget: \(a.executionBudgetS)s")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        if !a.allowedTools.isEmpty {
-                            Text("Tools: \(a.allowedTools.joined(separator: ", "))")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+                        .tag(a.id)
                     }
-                    .padding(.vertical, 4)
-                    .accessibilityElement(children: .combine)
+                }
+                .frame(minWidth: 230, maxWidth: 290)
+
+                ScrollView {
+                    if let agent = selected {
+                        VStack(alignment: .leading, spacing: Spacing.md) {
+                            InspectorSection(AppStrings.t("Configuration", tr: "Yapılandırma")) {
+                                TextField(AppStrings.t("Name", tr: "Ad"), text: $draftName).textFieldStyle(.roundedBorder)
+                                TextField(AppStrings.t("Description", tr: "Açıklama"), text: $draftDesc).textFieldStyle(.roundedBorder)
+                                Picker(AppStrings.t("Model", tr: "Model"), selection: $draftModel) {
+                                    ForEach(vm.models) { m in Text(m.id).tag(m.id) }
+                                }
+                                Text(AppStrings.t("System Prompt", tr: "Sistem İstemi")).font(AppTypography.metadata).foregroundStyle(theme.textMuted)
+                                TextEditor(text: $draftPrompt)
+                                    .font(AppTypography.monoBody)
+                                    .frame(minHeight: 110)
+                                    .overlay(RoundedRectangle(cornerRadius: Radii.control).stroke(theme.border))
+                                HStack {
+                                    Stepper(AppStrings.t("Retries: \(draftRetries)", tr: "Tekrar: \(draftRetries)"), value: $draftRetries, in: 0...5)
+                                    Spacer()
+                                    Stepper(AppStrings.t("Budget: \(draftBudget)s", tr: "Süre: \(draftBudget)sn"), value: $draftBudget, in: 30...600, step: 30)
+                                }
+                                Toggle(AppStrings.t("Enabled", tr: "Etkin"), isOn: $draftEnabled)
+                                Text("Allowed tools: \(agent.allowedTools.joined(separator: ", "))")
+                                    .font(AppTypography.mono)
+                                    .foregroundStyle(theme.textMuted)
+                                HStack {
+                                    Button(AppStrings.t("Save Changes", tr: "Kaydet")) {
+                                        Task {
+                                            await vm.updateAgent(
+                                                id: agent.id,
+                                                name: draftName,
+                                                description: draftDesc,
+                                                systemPrompt: draftPrompt,
+                                                modelID: draftModel,
+                                                maxRetries: draftRetries,
+                                                executionBudgetS: draftBudget,
+                                                enabled: draftEnabled
+                                            )
+                                        }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(theme.accent)
+                                    Button(AppStrings.t("Revert", tr: "Geri Al")) { loadDraft(agent) }
+                                        .buttonStyle(.bordered)
+                                }
+                            }
+                            InspectorSection(AppStrings.t("Project Memory", tr: "Proje Belleği")) {
+                                ForEach(vm.agentMemory[agent.id] ?? []) { m in
+                                    Text("• \(m.key): \(m.value)").font(AppTypography.mono)
+                                }
+                                HStack {
+                                    TextField("key", text: $memKey).textFieldStyle(.roundedBorder).frame(maxWidth: 120)
+                                    TextField("value", text: $memValue).textFieldStyle(.roundedBorder)
+                                    Button(AppStrings.t("Add", tr: "Ekle")) {
+                                        Task {
+                                            await vm.addAgentMemory(agentID: agent.id, key: memKey, value: memValue)
+                                            memKey = ""; memValue = ""
+                                        }
+                                    }
+                                    .disabled(memKey.isEmpty || memValue.isEmpty)
+                                }
+                            }
+                            InspectorSection(AppStrings.t("Execution History", tr: "Çalışma Geçmişi")) {
+                                let logs = vm.agentExecutions[agent.id] ?? []
+                                if logs.isEmpty {
+                                    Text(AppStrings.t("No execution records yet.", tr: "Henüz çalışma kaydı yok."))
+                                        .font(AppTypography.secondary)
+                                        .foregroundStyle(theme.textMuted)
+                                } else {
+                                    ForEach(logs) { l in
+                                        HStack {
+                                            StatusBadge(l.status.uppercased(), tone: l.status == "succeeded" ? .success : .error)
+                                            Text("\(l.elapsedMS) ms").font(AppTypography.mono)
+                                            if let err = l.errorMessage { Text(err).font(AppTypography.metadata).lineLimit(1).foregroundStyle(theme.error) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        .padding(Spacing.xl)
+                        .task(id: agent.id) {
+                            loadDraft(agent)
+                            await vm.loadAgentDetails(agent.id)
+                        }
+                    } else {
+                        EmptyStateCard(
+                            icon: "person.3",
+                            title: AppStrings.t("No Agent Selected", tr: "Ajan Seçilmedi"),
+                            message: AppStrings.t("Connect to the local API to configure agents.", tr: "Ajanları yapılandırmak için yerel API'ye bağlanın.")
+                        )
+                    }
                 }
             }
         }
-        .padding(16)
-    }
-}
-
-public struct ProjectsView: View {
-    public let projects: [ProjectRecord]
-    @State private var newName: String = ""
-    @State private var newDescription: String = ""
-    public let onCreate: (String, String) -> Void
-
-    public init(projects: [ProjectRecord], onCreate: @escaping (String, String) -> Void) {
-        self.projects = projects
-        self.onCreate = onCreate
+        .background(theme.canvas)
     }
 
-    public var body: some View {
-        Form {
-            Section(AppStrings.t("New Project", tr: "Yeni Proje")) {
-                TextField(AppStrings.t("Name", tr: "Ad"), text: $newName)
-                TextField(AppStrings.t("Description", tr: "Açıklama"), text: $newDescription)
-                Button(AppStrings.t("Create Project", tr: "Proje Oluştur")) {
-                    onCreate(newName, newDescription)
-                    newName = ""
-                    newDescription = ""
-                }
-                .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
-                .accessibilityLabel("Create project")
-            }
-            Section(AppStrings.t("Projects", tr: "Projeler")) {
-                if projects.isEmpty {
-                    Text(AppStrings.t("No projects yet.", tr: "Henüz proje yok."))
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(projects) { p in
-                        VStack(alignment: .leading) {
-                            Text(p.name).font(.headline)
-                            Text(p.description).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-        }
-        .formStyle(.grouped)
+    private func loadDraft(_ a: AgentProfileRecord) {
+        draftName = a.name
+        draftDesc = a.description
+        draftPrompt = a.systemPrompt
+        draftModel = a.modelID
+        draftRetries = a.maxRetries
+        draftBudget = a.executionBudgetS
+        draftEnabled = a.enabled
     }
 }

@@ -8,7 +8,10 @@ public enum APIError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .invalidLoopbackURL:
-            return "API URL must point to loopback (127.0.0.1 or localhost)."
+            return AppStrings.t(
+                "API URL must point to loopback (127.0.0.1 or localhost).",
+                tr: "API adresi yerel loopback (127.0.0.1 veya localhost) olmalıdır."
+            )
         case .httpStatus(let code, let detail):
             return "HTTP \(code): \(detail)"
         case .decodingFailed(let message):
@@ -35,6 +38,7 @@ public actor APIClient {
         self.session = session
     }
 
+    // MARK: - System & Models
     public func health() async throws -> HealthResponse {
         try await request("GET", path: "/health", requiresAuth: false)
     }
@@ -47,64 +51,36 @@ public actor APIClient {
         try await request("GET", path: "/models")
     }
 
+    public func listModelsWithStatus() async throws -> [ModelStatusRecord] {
+        try await request("GET", path: "/models/status")
+    }
+
+    public func searchHub(query: String, limit: Int = 15) async throws -> [HubSearchItem] {
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        let res: HubSearchResponse = try await request("GET", path: "/hub/search?q=\(encoded)&limit=\(limit)")
+        return res.results
+    }
+
+    public func downloadModel(modelID: String) async throws -> ModelDownloadRecord {
+        struct Payload: Codable { let model_id: String }
+        return try await request("POST", path: "/models/download", body: Payload(model_id: modelID))
+    }
+
+    public func listModelDownloads() async throws -> [ModelDownloadRecord] {
+        try await request("GET", path: "/models/downloads")
+    }
+
+    public func cancelModelDownload(id: String) async throws -> ModelDownloadRecord {
+        try await request("POST", path: "/models/downloads/\(id)/cancel")
+    }
+
+    public func resumeModelDownload(id: String) async throws -> ModelDownloadRecord {
+        try await request("POST", path: "/models/downloads/\(id)/resume")
+    }
+
+    // MARK: - Jobs
     public func listJobs() async throws -> [JobRecord] {
         try await request("GET", path: "/jobs")
-    }
-
-    public func listAssets() async throws -> [AssetRecord] {
-        try await request("GET", path: "/assets")
-    }
-
-    public func listCharacters() async throws -> [CharacterRecord] {
-        try await request("GET", path: "/characters")
-    }
-
-    public func listWorkflows() async throws -> [WorkflowRunRecord] {
-        try await request("GET", path: "/workflows")
-    }
-
-    public func listAgents() async throws -> [AgentProfileRecord] {
-        try await request("GET", path: "/agents")
-    }
-
-    public func listProjects() async throws -> [ProjectRecord] {
-        try await request("GET", path: "/projects")
-    }
-
-    public func createProject(name: String, description: String) async throws -> ProjectRecord {
-        struct Payload: Codable { let name: String; let description: String }
-        return try await request("POST", path: "/projects", body: Payload(name: name, description: description))
-    }
-
-    public func listReviews(assetID: String) async throws -> [ReviewRecord] {
-        try await request("GET", path: "/assets/\(assetID)/reviews")
-    }
-
-    public func fetchAssetBytes(assetID: String) async throws -> Data {
-        var req = URLRequest(url: baseURL.appendingPathComponent("/assets/\(assetID)/file"))
-        req.httpMethod = "GET"
-        if !token.isEmpty {
-            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        let (data, response) = try await session.data(for: req)
-        try validate(response, data: data)
-        return data
-    }
-
-    public func exportAssetBytes(assetID: String, mode: String) async throws -> Data {
-        var comps = URLComponents(url: baseURL.appendingPathComponent("/assets/\(assetID)/export"), resolvingAgainstBaseURL: false)!
-        comps.queryItems = [URLQueryItem(name: "mode", value: mode)]
-        guard let url = comps.url else {
-            throw APIError.invalidLoopbackURL
-        }
-        var req = URLRequest(url: url)
-        req.httpMethod = "GET"
-        if !token.isEmpty {
-            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        let (data, response) = try await session.data(for: req)
-        try validate(response, data: data)
-        return data
     }
 
     public func enqueueGeneration(_ body: GenerateRequestBody) async throws -> GenerateJobEnvelope {
@@ -115,35 +91,35 @@ public actor APIClient {
         try await request("POST", path: "/jobs/\(jobID)/cancel")
     }
 
+    public func resumeJob(jobID: String) async throws -> JobRecord {
+        try await request("POST", path: "/jobs/\(jobID)/resume")
+    }
+
     public func deleteJob(jobID: String) async throws {
         try await requestDelete(path: "/jobs/\(jobID)")
     }
 
-    public func deleteAsset(assetID: String) async throws {
-        try await requestDelete(path: "/assets/\(assetID)")
+    // MARK: - Assets
+    public func listAssets() async throws -> [AssetRecord] {
+        try await request("GET", path: "/assets")
     }
 
-    public func cancelWorkflow(runID: String) async throws {
-        let _: EmptyResponse = try await requestIgnoreBody("POST", path: "/workflows/\(runID)/cancel", body: EmptyResponse())
-    }
-
-    public func deleteWorkflow(runID: String) async throws {
-        try await requestDelete(path: "/workflows/\(runID)")
-    }
-
-    private func requestDelete(path: String) async throws {
-        let req = makeRequest("DELETE", path: path, requiresAuth: true)
+    public func fetchAssetBytes(assetID: String) async throws -> Data {
+        let req = makeRequest("GET", path: "/assets/\(assetID)/file", requiresAuth: true)
         let (data, response) = try await session.data(for: req)
         try validate(response, data: data)
+        return data
     }
 
-    public func createCharacter(name: String, appearance: String, style: String) async throws -> CharacterRecord {
-        struct Payload: Codable {
-            let name: String
-            let appearance: String
-            let style: String
-        }
-        return try await request("POST", path: "/characters", body: Payload(name: name, appearance: appearance, style: style))
+    public func exportAssetBytes(assetID: String, mode: String) async throws -> Data {
+        let req = makeRequest("GET", path: "/assets/\(assetID)/export?mode=\(mode)", requiresAuth: true)
+        let (data, response) = try await session.data(for: req)
+        try validate(response, data: data)
+        return data
+    }
+
+    public func listReviews(assetID: String) async throws -> [ReviewRecord] {
+        try await request("GET", path: "/assets/\(assetID)/reviews")
     }
 
     public func approveAsset(assetID: String, approved: Bool, commercialExport: Bool) async throws {
@@ -158,10 +134,152 @@ public actor APIClient {
         )
     }
 
+    public func deleteAsset(assetID: String) async throws {
+        try await requestDelete(path: "/assets/\(assetID)")
+    }
+
+    // MARK: - Characters
+    public func listCharacters() async throws -> [CharacterRecord] {
+        try await request("GET", path: "/characters")
+    }
+
+    public func createCharacter(name: String, appearance: String, style: String) async throws -> CharacterRecord {
+        struct Payload: Codable { let name: String; let appearance: String; let style: String }
+        return try await request("POST", path: "/characters", body: Payload(name: name, appearance: appearance, style: style))
+    }
+
+    public func updateCharacter(id: String, name: String, appearance: String, style: String, note: String = "updated") async throws -> CharacterRecord {
+        struct Payload: Codable { let name: String; let appearance: String; let style: String; let change_note: String }
+        return try await request("PUT", path: "/characters/\(id)", body: Payload(name: name, appearance: appearance, style: style, change_note: note))
+    }
+
+    public func deleteCharacter(id: String) async throws {
+        try await requestDelete(path: "/characters/\(id)")
+    }
+
+    public func addCharacterReference(characterID: String, assetID: String) async throws -> CharacterRecord {
+        struct Payload: Codable { let asset_id: String }
+        return try await request("POST", path: "/characters/\(characterID)/references", body: Payload(asset_id: assetID))
+    }
+
+    public func listCharacterVersions(characterID: String) async throws -> [CharacterVersionRecord] {
+        try await request("GET", path: "/characters/\(characterID)/versions")
+    }
+
+    // MARK: - Projects
+    public func listProjects() async throws -> [ProjectRecord] {
+        try await request("GET", path: "/projects")
+    }
+
+    public func createProject(name: String, description: String) async throws -> ProjectRecord {
+        struct Payload: Codable { let name: String; let description: String }
+        return try await request("POST", path: "/projects", body: Payload(name: name, description: description))
+    }
+
+    public func updateProject(id: String, name: String, description: String) async throws -> ProjectRecord {
+        struct Payload: Codable { let name: String; let description: String }
+        return try await request("PUT", path: "/projects/\(id)", body: Payload(name: name, description: description))
+    }
+
+    public func deleteProject(id: String) async throws {
+        try await requestDelete(path: "/projects/\(id)")
+    }
+
+    public func listProjectAssets(id: String) async throws -> [AssetRecord] {
+        try await request("GET", path: "/projects/\(id)/assets")
+    }
+
+    public func listProjectAssignments(id: String) async throws -> ProjectAssignmentsRecord {
+        try await request("GET", path: "/projects/\(id)/assignments")
+    }
+
+    public func assignToProject(projectID: String, kind: String, targetID: String) async throws -> ProjectAssignmentsRecord {
+        struct Payload: Codable { let kind: String; let target_id: String }
+        return try await request("POST", path: "/projects/\(projectID)/assignments", body: Payload(kind: kind, target_id: targetID))
+    }
+
+    // MARK: - Agents
+    public func listAgents() async throws -> [AgentProfileRecord] {
+        try await request("GET", path: "/agents")
+    }
+
+    public func updateAgent(
+        id: String,
+        name: String,
+        description: String,
+        systemPrompt: String,
+        modelID: String,
+        maxRetries: Int,
+        executionBudgetS: Int,
+        enabled: Bool
+    ) async throws -> AgentProfileRecord {
+        struct Payload: Codable {
+            let name: String
+            let description: String
+            let system_prompt: String
+            let model_id: String
+            let max_retries: Int
+            let execution_budget_s: Int
+            let enabled: Bool
+        }
+        return try await request(
+            "PUT",
+            path: "/agents/\(id)",
+            body: Payload(
+                name: name,
+                description: description,
+                system_prompt: systemPrompt,
+                model_id: modelID,
+                max_retries: maxRetries,
+                execution_budget_s: executionBudgetS,
+                enabled: enabled
+            )
+        )
+    }
+
+    public func deleteAgent(id: String) async throws {
+        try await requestDelete(path: "/agents/\(id)")
+    }
+
+    public func listAgentMemory(agentID: String) async throws -> [AgentMemoryRecord] {
+        try await request("GET", path: "/agents/\(agentID)/memory")
+    }
+
+    public func upsertAgentMemory(agentID: String, key: String, value: String, projectID: String? = nil) async throws -> AgentMemoryRecord {
+        struct Payload: Codable { let key: String; let value: String; let project_id: String? }
+        return try await request("POST", path: "/agents/\(agentID)/memory", body: Payload(key: key, value: value, project_id: projectID))
+    }
+
+    public func listAgentExecutions(agentID: String) async throws -> [AgentExecutionRecord] {
+        try await request("GET", path: "/agents/\(agentID)/executions")
+    }
+
+    // MARK: - Workflows
+    public func listWorkflows() async throws -> [WorkflowRunRecord] {
+        try await request("GET", path: "/workflows")
+    }
+
     public func runWorkflow(_ body: WorkflowRunRequestBody) async throws -> WorkflowRunEnvelope {
         try await request("POST", path: "/workflows/run", body: body)
     }
 
+    public func cancelWorkflow(runID: String) async throws {
+        let _: EmptyResponse = try await requestIgnoreBody("POST", path: "/workflows/\(runID)/cancel", body: EmptyResponse())
+    }
+
+    public func deleteWorkflow(runID: String) async throws {
+        try await requestDelete(path: "/workflows/\(runID)")
+    }
+
+    public func listWorkflowDefinitions() async throws -> [WorkflowDefinitionRecord] {
+        try await request("GET", path: "/workflow-definitions")
+    }
+
+    public func deleteWorkflowDefinition(id: String) async throws {
+        try await requestDelete(path: "/workflow-definitions/\(id)")
+    }
+
+    // MARK: - SSE Stream
     public func streamEvents(onEvent: @escaping @Sendable (String, Data?) -> Void) async throws {
         let req = makeRequest("GET", path: "/events", requiresAuth: true)
         let (bytes, response) = try await session.bytes(for: req)
@@ -187,13 +305,10 @@ public actor APIClient {
         }
     }
 
+    // MARK: - Helpers
     private struct EmptyResponse: Codable {}
 
-    private func request<T: Decodable>(
-        _ method: String,
-        path: String,
-        requiresAuth: Bool = true
-    ) async throws -> T {
+    private func request<T: Decodable>(_ method: String, path: String, requiresAuth: Bool = true) async throws -> T {
         let req = makeRequest(method, path: path, requiresAuth: requiresAuth)
         let (data, response) = try await session.data(for: req)
         try validate(response, data: data)
@@ -204,12 +319,7 @@ public actor APIClient {
         }
     }
 
-    private func request<T: Decodable, B: Encodable>(
-        _ method: String,
-        path: String,
-        body: B,
-        requiresAuth: Bool = true
-    ) async throws -> T {
+    private func request<T: Decodable, B: Encodable>(_ method: String, path: String, body: B, requiresAuth: Bool = true) async throws -> T {
         var req = makeRequest(method, path: path, requiresAuth: requiresAuth)
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONEncoder().encode(body)
@@ -222,11 +332,7 @@ public actor APIClient {
         }
     }
 
-    private func requestIgnoreBody<B: Encodable>(
-        _ method: String,
-        path: String,
-        body: B
-    ) async throws -> EmptyResponse {
+    private func requestIgnoreBody<B: Encodable>(_ method: String, path: String, body: B) async throws -> EmptyResponse {
         var req = makeRequest(method, path: path, requiresAuth: true)
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONEncoder().encode(body)
@@ -235,8 +341,21 @@ public actor APIClient {
         return EmptyResponse()
     }
 
+    private func requestDelete(path: String) async throws {
+        let req = makeRequest("DELETE", path: path, requiresAuth: true)
+        let (data, response) = try await session.data(for: req)
+        try validate(response, data: data)
+    }
+
     private func makeRequest(_ method: String, path: String, requiresAuth: Bool) -> URLRequest {
-        var req = URLRequest(url: baseURL.appendingPathComponent(path))
+        var comps = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
+        if let qIndex = path.firstIndex(of: "?") {
+            comps.path = String(path[..<qIndex])
+            comps.query = String(path[path.index(after: qIndex)...])
+        } else {
+            comps.path = path
+        }
+        var req = URLRequest(url: comps.url ?? baseURL)
         req.httpMethod = method
         req.timeoutInterval = 180
         if requiresAuth && !token.isEmpty {

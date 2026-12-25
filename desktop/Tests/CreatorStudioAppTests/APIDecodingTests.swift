@@ -61,6 +61,39 @@ final class APIDecodingTests: XCTestCase {
         XCTAssertEqual(env.workflowRun.status, "running")
     }
 
+    func testDecodePhase4DTOsAndThemeTokens() throws {
+        let defJSON = """
+        {
+          "id": "campaign-standard-v1",
+          "name": "Standard Campaign",
+          "version": 1,
+          "description": "Multi-agent",
+          "entry_step_id": "plan",
+          "steps": [
+            {
+              "id": "plan",
+              "agent_id": "campaign-planner",
+              "capability": "planning",
+              "on_success": "human_review",
+              "on_retry": null,
+              "on_failure": "failed",
+              "max_retries": 1
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let def = try JSONDecoder().decode(WorkflowDefinitionRecord.self, from: defJSON)
+        XCTAssertEqual(def.steps.count, 1)
+        XCTAssertEqual(def.entryStepID, "plan")
+
+        let assignJSON = """
+        {"characters": ["c1"], "agents": ["campaign-planner"]}
+        """.data(using: .utf8)!
+        let assign = try JSONDecoder().decode(ProjectAssignmentsRecord.self, from: assignJSON)
+        XCTAssertEqual(assign.agents, ["campaign-planner"])
+        XCTAssertEqual(AppAppearance.allCases.count, 3)
+    }
+
     func testLoopbackURLGuardRejectsRemoteHost() async {
         do {
             _ = try APIClient(baseURLString: "https://example.com", token: "x")

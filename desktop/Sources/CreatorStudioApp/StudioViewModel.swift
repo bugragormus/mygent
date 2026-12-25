@@ -26,6 +26,16 @@ public final class StudioViewModel: ObservableObject {
     @Published public var workflows: [WorkflowRunRecord] = []
     @Published public var agents: [AgentProfileRecord] = []
     @Published public var projects: [ProjectRecord] = []
+    @Published public var modelStatuses: [ModelStatusRecord] = []
+    @Published public var hubResults: [HubSearchItem] = []
+    @Published public var modelDownloads: [ModelDownloadRecord] = []
+    @Published public var workflowDefinitions: [WorkflowDefinitionRecord] = []
+    @Published public var characterVersions: [String: [CharacterVersionRecord]] = [:]
+    @Published public var projectAssignments: [String: ProjectAssignmentsRecord] = [:]
+    @Published public var projectAssets: [String: [AssetRecord]] = [:]
+    @Published public var agentMemory: [String: [AgentMemoryRecord]] = [:]
+    @Published public var agentExecutions: [String: [AgentExecutionRecord]] = [:]
+    @Published public var selectedProjectID: String?
     @Published public var reviewsByAsset: [String: [ReviewRecord]] = [:]
     @Published public var thumbnails: [String: NSImage] = [:]
     @Published public var selectedAssetID: String?
@@ -71,6 +81,9 @@ public final class StudioViewModel: ObservableObject {
             async let workflowsTask = client.listWorkflows()
             async let agentsTask = client.listAgents()
             async let projectsTask = client.listProjects()
+            async let statusTask = client.listModelsWithStatus()
+            async let downloadsTask = client.listModelDownloads()
+            async let wfDefsTask = client.listWorkflowDefinitions()
 
             self.systemInfo = info
             self.models = try await modelsTask
@@ -80,6 +93,9 @@ public final class StudioViewModel: ObservableObject {
             self.workflows = try await workflowsTask
             self.agents = try await agentsTask
             self.projects = try await projectsTask
+            self.modelStatuses = try await statusTask
+            self.modelDownloads = try await downloadsTask
+            self.workflowDefinitions = try await wfDefsTask
             self.isConnected = true
             self.statusMessage = "Connected (v\(info.version), \(info.workerMode), agents: \(info.agentMode ?? "unknown"))"
             startEventStreamIfNeeded()
@@ -338,10 +354,134 @@ public final class StudioViewModel: ObservableObject {
             let client = try APIClient(baseURLString: serverURL, token: sessionToken)
             let p = try await client.createProject(name: name, description: description)
             projects.insert(p, at: 0)
+            selectedProjectID = p.id
             statusMessage = "Created project \(p.name)"
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    public func deleteProject(_ id: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            try await client.deleteProject(id: id)
+            projects.removeAll { $0.id == id }
+            if selectedProjectID == id { selectedProjectID = nil }
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func loadProjectDetails(_ id: String) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            async let a = client.listProjectAssignments(id: id)
+            async let ast = client.listProjectAssets(id: id)
+            projectAssignments[id] = try await a
+            projectAssets[id] = try await ast
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func assignToProject(projectID: String, kind: String, targetID: String) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            projectAssignments[projectID] = try await client.assignToProject(projectID: projectID, kind: kind, targetID: targetID)
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func searchHub(query: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            hubResults = try await client.searchHub(query: query)
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func startModelDownload(_ modelID: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let dl = try await client.downloadModel(modelID: modelID)
+            modelDownloads.insert(dl, at: 0)
+            statusMessage = "Download started for \(modelID)"
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func cancelModelDownload(_ id: String) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let dl = try await client.cancelModelDownload(id: id)
+            if let i = modelDownloads.firstIndex(where: { $0.id == id }) { modelDownloads[i] = dl }
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func resumeModelDownload(_ id: String) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let dl = try await client.resumeModelDownload(id: id)
+            if let i = modelDownloads.firstIndex(where: { $0.id == id }) { modelDownloads[i] = dl }
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func deleteWorkflowDefinition(_ id: String) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            try await client.deleteWorkflowDefinition(id: id)
+            workflowDefinitions.removeAll { $0.id == id }
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func updateAgent(id: String, name: String, description: String, systemPrompt: String, modelID: String, maxRetries: Int, executionBudgetS: Int, enabled: Bool) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let updated = try await client.updateAgent(id: id, name: name, description: description, systemPrompt: systemPrompt, modelID: modelID, maxRetries: maxRetries, executionBudgetS: executionBudgetS, enabled: enabled)
+            if let i = agents.firstIndex(where: { $0.id == id }) { agents[i] = updated }
+            statusMessage = "Saved agent \(updated.name)"
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func loadAgentDetails(_ id: String) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            async let mem = client.listAgentMemory(agentID: id)
+            async let execs = client.listAgentExecutions(agentID: id)
+            agentMemory[id] = try await mem
+            agentExecutions[id] = try await execs
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func addAgentMemory(agentID: String, key: String, value: String) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let m = try await client.upsertAgentMemory(agentID: agentID, key: key, value: value)
+            var list = agentMemory[agentID] ?? []
+            list.removeAll { $0.key == m.key }
+            list.insert(m, at: 0)
+            agentMemory[agentID] = list
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func loadCharacterVersions(_ id: String) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            characterVersions[id] = try await client.listCharacterVersions(characterID: id)
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func attachCharacterReference(characterID: String, assetID: String) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let updated = try await client.addCharacterReference(characterID: characterID, assetID: assetID)
+            if let i = characters.firstIndex(where: { $0.id == characterID }) { characters[i] = updated }
+            await loadCharacterVersions(characterID)
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    public func deleteCharacter(_ id: String) async {
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            try await client.deleteCharacter(id: id)
+            characters.removeAll { $0.id == id }
+        } catch { errorMessage = error.localizedDescription }
     }
 
     private func applyTargetedEvent(type: String, data: Data?) {

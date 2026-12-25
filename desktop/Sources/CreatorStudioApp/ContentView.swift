@@ -1,566 +1,635 @@
 import SwiftUI
 
-enum SidebarSection: String, CaseIterable, Identifiable {
-    case overview = "Overview"
-    case projects = "Projects"
-    case studio = "Image Studio"
-    case production = "Production"
-    case agents = "Agent Studio"
-    case characters = "Characters"
-    case models = "Models"
-    case library = "Library"
-    case settings = "Settings"
+public enum SidebarSection: String, CaseIterable, Identifiable {
+    case overview
+    case projects
+    case characters
+    case studio
+    case production
+    case agents
+    case workflows
+    case quality
+    case models
+    case assets
+    case settings
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .overview: return AppStrings.t("Overview", tr: "Genel Bakış")
+        case .projects: return AppStrings.t("Projects", tr: "Projeler")
+        case .characters: return AppStrings.t("Characters", tr: "Karakterler")
+        case .studio: return AppStrings.t("Image Studio", tr: "Görsel Stüdyosu")
+        case .production: return AppStrings.t("Production", tr: "Üretim")
+        case .agents: return AppStrings.t("Agent Studio", tr: "Ajan Stüdyosu")
+        case .workflows: return AppStrings.t("Workflows", tr: "İş Akışları")
+        case .quality: return AppStrings.t("Quality Lab", tr: "Kalite Lab")
+        case .models: return AppStrings.t("Model Hub", tr: "Model Merkezi")
+        case .assets: return AppStrings.t("Assets", tr: "Görseller")
+        case .settings: return AppStrings.t("Settings", tr: "Ayarlar")
+        }
+    }
 
     var symbol: String {
         switch self {
         case .overview: return "gauge.with.dots.needle.33percent"
         case .projects: return "folder"
+        case .characters: return "person.crop.rectangle"
         case .studio: return "photo.badge.plus"
         case .production: return "list.bullet.rectangle"
         case .agents: return "person.3"
-        case .characters: return "person.crop.rectangle"
+        case .workflows: return "point.3.connected.trianglepath.dotted"
+        case .quality: return "checkmark.seal"
         case .models: return "shippingbox"
-        case .library: return "square.grid.2x2"
+        case .assets: return "square.grid.2x2"
         case .settings: return "gearshape"
         }
     }
 }
 
 public struct ContentView: View {
+    @Environment(\.colorScheme) private var systemScheme
+    @AppStorage("mygent.appearance") private var appearanceRaw: String = AppAppearance.system.rawValue
+    @AppStorage("mygent.language") private var languageRaw: String = AppLanguage.system.rawValue
     @StateObject private var vm = StudioViewModel()
+    @StateObject private var backend = BackendManager()
     @State private var selection: SidebarSection? = .overview
+    @State private var fitZoom: Bool = true
+    @State private var assetSearch: String = ""
+    @State private var editPrompt: String = ""
+    @State private var pendingDeleteAsset: AssetRecord?
+    @State private var pendingDeleteWorkflow: WorkflowRunRecord?
+    @State private var pendingDeleteCharacter: CharacterRecord?
     @State private var newCharName: String = ""
     @State private var newCharAppearance: String = ""
     @State private var newCharStyle: String = ""
-    @State private var editPrompt: String = ""
+    @State private var selectedCharID: String?
+    @State private var refAssetToAttach: String?
 
     public init() {}
 
+    private var activeAppearance: AppAppearance {
+        AppAppearance(rawValue: appearanceRaw) ?? .system
+    }
+
+    private var theme: ThemeTokens {
+        let effective = activeAppearance.colorScheme ?? systemScheme
+        return ThemeTokens.forScheme(effective)
+    }
+
     public var body: some View {
+        let _ = { AppStrings.overrideLanguage = AppLanguage(rawValue: languageRaw) ?? .system }()
         NavigationSplitView {
-            List(SidebarSection.allCases, selection: $selection) { section in
-                Label(section.rawValue, systemImage: section.symbol)
-                    .tag(section)
-            }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 210)
-            .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(vm.isConnected ? Color.green : Color.secondary)
-                        .frame(width: 8, height: 8)
-                    Text(vm.isConnected ? "Loopback API" : "Offline")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
+            List(selection: $selection) {
+                Section(AppStrings.t("Workspace", tr: "Çalışma Alanı")) {
+                    sidebarRow(.overview)
+                    sidebarRow(.projects)
+                    sidebarRow(.characters)
                 }
-                .padding(10)
+                Section(AppStrings.t("Create", tr: "Üretim")) {
+                    sidebarRow(.studio)
+                    sidebarRow(.production)
+                }
+                Section(AppStrings.t("Intelligence", tr: "Zeka")) {
+                    sidebarRow(.agents)
+                    sidebarRow(.workflows)
+                    sidebarRow(.quality)
+                    sidebarRow(.models)
+                }
+                Section(AppStrings.t("Library", tr: "Kütüphane")) {
+                    sidebarRow(.assets)
+                }
+                Section {
+                    sidebarRow(.settings)
+                }
             }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 180, ideal: 216, max: 260)
+            .scrollContentBackground(.hidden)
+            .background(theme.sidebar)
         } detail: {
             VStack(spacing: 0) {
-                if vm.isGenerating || vm.isRunningWorkflow || vm.jobs.contains(where: { $0.status == "running" || $0.status == "queued" }) {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(vm.statusMessage)
-                            .font(.callout)
-                        Spacer()
-                        if let activeJob = vm.jobs.first(where: { $0.status == "running" || $0.status == "queued" }) {
-                            Button("Stop Job") {
-                                Task { await vm.cancelJob(activeJob.id) }
-                            }
-                            .buttonStyle(.bordered)
-                        }
-                    }
-                    .padding(10)
-                    .background(Color.accentColor.opacity(0.12))
-                }
                 if let err = vm.errorMessage {
-                    HStack {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                        Text(err)
-                            .font(.callout)
-                            .lineLimit(2)
-                        Spacer()
-                        Button("Dismiss") { vm.errorMessage = nil }
-                            .buttonStyle(.borderless)
-                    }
-                    .padding(10)
-                    .background(Color.orange.opacity(0.12))
+                    ErrorBanner(message: err) { vm.errorMessage = nil }
                 }
                 detailView
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ResourceStatusBar(
+                    isConnected: vm.isConnected,
+                    systemInfo: vm.systemInfo,
+                    queuedCount: vm.jobs.filter { $0.status == "queued" }.count,
+                    runningCount: vm.jobs.filter { $0.status == "running" }.count,
+                    statusMessage: vm.statusMessage
+                )
             }
+            .background(theme.canvas)
             .toolbar {
                 ToolbarItem(placement: .automatic) {
                     Button {
                         Task { await vm.refreshAll() }
                     } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
+                        Label(AppStrings.t("Refresh", tr: "Yenile"), systemImage: "arrow.clockwise")
                     }
+                    .keyboardShortcut("r", modifiers: .command)
                     .disabled(vm.isLoading)
+                    .accessibilityLabel("Refresh workspace")
                 }
             }
         }
-        .frame(minWidth: 960, minHeight: 620)
+        .environment(\.theme, theme)
+        .preferredColorScheme(activeAppearance.colorScheme)
+        .frame(minWidth: 1000, minHeight: 680)
+        .onDisappear { backend.stop() }
+        .confirmationDialog(
+            AppStrings.t("Delete asset?", tr: "Görsel silinsin mi?"),
+            isPresented: Binding(get: { pendingDeleteAsset != nil }, set: { if !$0 { pendingDeleteAsset = nil } })
+        ) {
+            if let a = pendingDeleteAsset {
+                Button(AppStrings.t("Delete", tr: "Sil"), role: .destructive) {
+                    Task { await vm.deleteAsset(a.id) }
+                    pendingDeleteAsset = nil
+                }
+            }
+            Button(AppStrings.t("Cancel", tr: "İptal"), role: .cancel) { pendingDeleteAsset = nil }
+        }
+        .confirmationDialog(
+            AppStrings.t("Delete workflow run?", tr: "İş akışı kaydı silinsin mi?"),
+            isPresented: Binding(get: { pendingDeleteWorkflow != nil }, set: { if !$0 { pendingDeleteWorkflow = nil } })
+        ) {
+            if let w = pendingDeleteWorkflow {
+                Button(AppStrings.t("Delete", tr: "Sil"), role: .destructive) {
+                    Task { await vm.deleteWorkflow(w.id) }
+                    pendingDeleteWorkflow = nil
+                }
+            }
+            Button(AppStrings.t("Cancel", tr: "İptal"), role: .cancel) { pendingDeleteWorkflow = nil }
+        }
+        .confirmationDialog(
+            AppStrings.t("Delete character?", tr: "Karakter silinsin mi?"),
+            isPresented: Binding(get: { pendingDeleteCharacter != nil }, set: { if !$0 { pendingDeleteCharacter = nil } })
+        ) {
+            if let c = pendingDeleteCharacter {
+                Button(AppStrings.t("Delete", tr: "Sil"), role: .destructive) {
+                    Task { await vm.deleteCharacter(c.id) }
+                    pendingDeleteCharacter = nil
+                }
+            }
+            Button(AppStrings.t("Cancel", tr: "İptal"), role: .cancel) { pendingDeleteCharacter = nil }
+        }
+    }
+
+    private func sidebarRow(_ section: SidebarSection) -> some View {
+        Label(section.title, systemImage: section.symbol)
+            .font(AppTypography.body)
+            .tag(section)
     }
 
     @ViewBuilder
     private var detailView: some View {
         switch selection ?? .overview {
         case .overview:
-            overviewView
+            OverviewWorkspaceView(vm: vm) { selection = $0 }
         case .projects:
-            ProjectsView(projects: vm.projects) { name, desc in
-                Task { await vm.createProject(name: name, description: desc) }
-            }
+            ProjectsWorkspaceView(vm: vm)
+        case .characters:
+            charactersView
         case .studio:
-            studioView
+            imageStudioView
         case .production:
             productionView
         case .agents:
-            AgentStudioView(agents: vm.agents) {
-                Task { await vm.refreshAll() }
-            }
-        case .characters:
-            charactersView
+            AgentStudioView(vm: vm)
+        case .workflows:
+            WorkflowsView(vm: vm)
+        case .quality:
+            QualityLabView(vm: vm)
         case .models:
-            modelsView
-        case .library:
-            libraryView
+            ModelHubView(vm: vm)
+        case .assets:
+            assetsView
         case .settings:
-            settingsView
+            SettingsWorkspaceView(vm: vm, backend: backend, appearanceRaw: $appearanceRaw, languageRaw: $languageRaw)
         }
     }
 
-    private var overviewView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Local AI Creator Studio")
-                    .font(.title2.bold())
-                Text(vm.statusMessage)
-                    .foregroundStyle(.secondary)
-
-                if let info = vm.systemInfo {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 180))], spacing: 12) {
-                        statCard("Free Disk", String(format: "%.1f GB", info.freeDiskGB))
-                        statCard("Memory Free", info.memoryFreePct.map { "\($0)%" } ?? "unknown")
-                        statCard("Worker Mode", info.workerMode)
-                        statCard("Agent Mode", info.agentMode ?? "unknown")
-                        statCard("Runtime", info.runtimeAvailable ? "Available" : "Unavailable")
-                        statCard("Jobs", "\(vm.jobs.count)")
-                        statCard("Assets", "\(vm.assets.count)")
-                    }
-                } else {
-                    ContentUnavailableView(
-                        "Backend Offline",
-                        systemImage: "bolt.slash",
-                        description: Text("Start the loopback API on 127.0.0.1:8765, paste the session token in Settings, and click Refresh.")
-                    )
-                }
+    // MARK: - Image Studio
+    private var imageStudioView: some View {
+        VStack(spacing: 0) {
+            WorkspaceHeader(
+                AppStrings.t("Image Studio", tr: "Görsel Stüdyosu"),
+                subtitle: AppStrings.t("Generate and edit images locally on Apple Silicon", tr: "Apple Silicon üzerinde yerel görsel üretimi ve düzenleme")
+            ) {
+                Button(fitZoom ? "100%" : AppStrings.t("Fit", tr: "Sığdır")) { fitZoom.toggle() }
+                    .buttonStyle(.bordered)
             }
-            .padding(20)
-        }
-    }
-
-    private var studioView: some View {
-        HSplitView {
-            Form {
-                Section("Generation") {
-                    Picker("Model", selection: $vm.selectedModelID) {
-                        ForEach(vm.models) { model in
-                            Text("\(model.id) (\(model.commercialStatus))").tag(model.id)
-                        }
-                    }
-                    TextEditor(text: $vm.prompt)
-                        .frame(minHeight: 90)
-                    HStack {
-                        TextField("Width", value: $vm.width, format: .number)
-                        TextField("Height", value: $vm.height, format: .number)
-                    }
-                    HStack {
-                        TextField("Steps", value: $vm.steps, format: .number)
-                        TextField("Seed", value: $vm.seed, format: .number)
-                    }
-                    Button {
-                        Task { await vm.generateImage() }
-                    } label: {
-                        HStack(spacing: 6) {
-                            if vm.isGenerating { ProgressView().controlSize(.small) }
-                            Text(vm.isGenerating ? "Submitting…" : "Generate")
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!vm.isConnected || vm.isGenerating)
-                }
-                Section("Recent Jobs") {
-                    ForEach(vm.jobs.prefix(15)) { job in
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(job.id.prefix(8)).font(.monospaced(.caption)())
-                                HStack(spacing: 4) {
-                                    if job.status == "running" || job.status == "queued" {
-                                        ProgressView().controlSize(.mini)
-                                    }
-                                    Text(job.status).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer()
-                            if job.status == "queued" || job.status == "running" {
-                                Button("Stop") {
-                                    Task { await vm.cancelJob(job.id) }
-                                }
-                                .buttonStyle(.bordered)
+            HSplitView {
+                VStack(spacing: 0) {
+                    // Canvas
+                    ZStack {
+                        theme.canvas
+                        if let img = vm.previewImage {
+                            if fitZoom {
+                                Image(nsImage: img).resizable().scaledToFit().cornerRadius(Radii.preview).padding(Spacing.lg)
                             } else {
-                                if let assetID = job.assetID {
-                                    Button("Preview") {
-                                        Task { await vm.loadPreview(for: assetID) }
-                                    }
-                                    .buttonStyle(.bordered)
+                                ScrollView([.horizontal, .vertical]) {
+                                    Image(nsImage: img).cornerRadius(Radii.preview).padding(Spacing.lg)
                                 }
-                                Button("Delete", role: .destructive) {
-                                    Task { await vm.deleteJob(job.id) }
-                                }
-                                .buttonStyle(.borderless)
                             }
-                        }
-                    }
-                }
-            }
-            .formStyle(.grouped)
-            .frame(minWidth: 340, maxWidth: 420)
-
-            VStack {
-                if let image = vm.previewImage {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .padding(16)
-                } else {
-                    ContentUnavailableView("No Preview", systemImage: "photo", description: Text("Generate an image or select a completed job."))
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private var productionView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Campaign Production").font(.title3.bold())
-                TextEditor(text: $vm.brief)
-                    .frame(height: 80)
-                    .border(Color.secondary.opacity(0.25))
-                HStack {
-                    Stepper("Shots: \(vm.shotCount)", value: $vm.shotCount, in: 1...8)
-                    Picker("Character", selection: $vm.selectedCharacterID) {
-                        Text("None").tag(String?.none)
-                        ForEach(vm.characters) { c in
-                            Text(c.name).tag(Optional(c.id))
-                        }
-                    }
-                    Button {
-                        Task { await vm.runWorkflow() }
-                    } label: {
-                        HStack(spacing: 6) {
-                            if vm.isRunningWorkflow { ProgressView().controlSize(.small) }
-                            Text(vm.isRunningWorkflow ? "Running…" : "Run Workflow")
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!vm.isConnected || vm.isRunningWorkflow)
-                }
-                Divider()
-                ForEach(vm.workflows) { run in
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(run.brief).font(.headline)
-                            HStack(spacing: 6) {
-                                if run.status == "running" || run.status == "planned" {
-                                    ProgressView().controlSize(.mini)
-                                }
-                                Text("Status: \(run.status) · Retries: \(run.retryCount)/\(run.maxRetries)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        if run.status == "running" || run.status == "planned" {
-                            Button("Stop") {
-                                Task { await vm.cancelWorkflow(run.id) }
-                            }
-                            .buttonStyle(.bordered)
                         } else {
-                            Button("Delete", role: .destructive) {
-                                Task { await vm.deleteWorkflow(run.id) }
-                            }
-                            .buttonStyle(.borderless)
-                        }
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.secondary.opacity(0.08))
-                    .cornerRadius(8)
-                }
-            }
-            .padding(20)
-        }
-    }
-
-    private var charactersView: some View {
-        Form {
-            Section("New Synthetic Character") {
-                TextField("Name", text: $newCharName)
-                TextField("Appearance", text: $newCharAppearance)
-                TextField("Style", text: $newCharStyle)
-                Button("Create Character") {
-                    Task {
-                        await vm.createCharacter(name: newCharName, appearance: newCharAppearance, style: newCharStyle)
-                        newCharName = ""
-                        newCharAppearance = ""
-                        newCharStyle = ""
-                    }
-                }
-                .disabled(!vm.isConnected || newCharName.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            Section("Profiles") {
-                ForEach(vm.characters) { c in
-                    VStack(alignment: .leading) {
-                        Text("\(c.name) \(c.isSynthetic ? "[synthetic]" : "")").font(.headline)
-                        Text(c.appearance).font(.caption)
-                        Text(c.style).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private var modelsView: some View {
-        List(vm.models) { model in
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(model.id).font(.headline)
-                    Spacer()
-                    Text(model.commercialStatus.uppercased())
-                        .font(.caption2.bold())
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(model.isCommercialExportAllowed ? Color.green.opacity(0.2) : Color.orange.opacity(0.2))
-                        .cornerRadius(4)
-                }
-                Text(model.repo).font(.caption).foregroundStyle(.secondary)
-                Text(String(format: "%@ · %@ · %.2f GB · %@", model.runtime, model.license, model.diskSizeGB, model.validationStatus))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.vertical, 4)
-        }
-    }
-
-    private var libraryView: some View {
-        HSplitView {
-            ScrollView {
-                if vm.assets.isEmpty {
-                    ContentUnavailableView("Library Empty", systemImage: "photo.on.rectangle", description: Text("Generated images will appear here."))
-                        .padding(40)
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 12)], spacing: 12) {
-                        ForEach(vm.assets) { asset in
-                            let isSelected = vm.selectedAssetID == asset.id
-                            VStack(alignment: .leading, spacing: 6) {
-                                ZStack(alignment: .topTrailing) {
-                                    if let thumb = vm.thumbnails[asset.id] {
-                                        Image(nsImage: thumb)
-                                            .resizable()
-                                            .aspectRatio(1, contentMode: .fill)
-                                            .clipped()
-                                    } else {
-                                        Rectangle()
-                                            .fill(Color.secondary.opacity(0.12))
-                                            .aspectRatio(1, contentMode: .fit)
-                                            .overlay(ProgressView().controlSize(.small))
-                                    }
-                                    if asset.approved {
-                                        Text("APPROVED")
-                                            .font(.caption2.bold())
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 2)
-                                            .background(Color.green.opacity(0.85))
-                                            .foregroundStyle(.white)
-                                            .cornerRadius(4)
-                                            .padding(6)
-                                    }
-                                }
-                                .cornerRadius(6)
-                                .task(id: asset.id) {
-                                    await vm.loadThumbnail(for: asset.id)
-                                }
-
-                                Text(asset.prompt)
-                                    .font(.caption)
-                                    .lineLimit(2)
-                                Text("\(asset.width)×\(asset.height) · seed \(asset.seed)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(8)
-                            .background(isSelected ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.06))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 2)
+                            EmptyStateCard(
+                                icon: "photo",
+                                title: AppStrings.t("No Preview Selected", tr: "Önizleme Yok"),
+                                message: AppStrings.t("Enter a prompt below and click Generate, or pick an asset from the filmstrip.", tr: "Aşağıya istem yazıp Üret'e tıklayın veya şeritten görsel seçin.")
                             )
-                            .cornerRadius(8)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                vm.selectedAssetID = asset.id
-                                Task {
-                                    await vm.loadThumbnail(for: asset.id)
-                                    await vm.loadReviews(for: asset.id)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    // Filmstrip
+                    if !vm.assets.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: Spacing.sm) {
+                                ForEach(vm.assets.prefix(12)) { a in
+                                    Group {
+                                        if let t = vm.thumbnails[a.id] {
+                                            Image(nsImage: t).resizable().scaledToFill()
+                                        } else {
+                                            theme.elevated.task(id: a.id) { await vm.loadThumbnail(for: a.id) }
+                                        }
+                                    }
+                                    .frame(width: 48, height: 48)
+                                    .clipped()
+                                    .cornerRadius(6)
+                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(vm.selectedAssetID == a.id ? theme.accent : theme.border, lineWidth: 1.5))
+                                    .onTapGesture {
+                                        vm.selectedAssetID = a.id
+                                        Task { await vm.loadPreview(for: a.id) }
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, Spacing.md)
+                            .padding(.vertical, Spacing.sm)
+                        }
+                        .background(theme.sidebar)
+                    }
+
+                    // Bottom Prompt Composer
+                    HStack(alignment: .bottom, spacing: Spacing.sm) {
+                        TextEditor(text: $vm.prompt)
+                            .font(AppTypography.body)
+                            .frame(height: 58)
+                            .padding(4)
+                            .background(theme.surface)
+                            .overlay(RoundedRectangle(cornerRadius: Radii.control).stroke(theme.border))
+                            .accessibilityLabel("Generation prompt")
+                        Button {
+                            Task { await vm.generateImage() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if vm.isGenerating { ProgressView().controlSize(.small) }
+                                Text(AppStrings.t("Generate", tr: "Üret"))
+                            }
+                            .frame(minWidth: 96)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(theme.accent)
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(!vm.isConnected || vm.isGenerating)
+                    }
+                    .padding(Spacing.md)
+                    .background(theme.surface)
+                    .overlay(alignment: .top) { Rectangle().fill(theme.border).frame(height: 1) }
+                }
+                .frame(minWidth: 460)
+
+                // Right Inspector
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Spacing.md) {
+                        InspectorSection(AppStrings.t("Parameters", tr: "Parametreler")) {
+                            Picker(AppStrings.t("Model", tr: "Model"), selection: $vm.selectedModelID) {
+                                ForEach(vm.models.filter { $0.capabilities.contains("text-to-image") }) { m in
+                                    Text(m.id).tag(m.id)
+                                }
+                            }
+                            HStack {
+                                TextField("W", value: $vm.width, format: .number).textFieldStyle(.roundedBorder)
+                                TextField("H", value: $vm.height, format: .number).textFieldStyle(.roundedBorder)
+                            }
+                            HStack {
+                                TextField("Steps", value: $vm.steps, format: .number).textFieldStyle(.roundedBorder)
+                                TextField("Seed", value: $vm.seed, format: .number).textFieldStyle(.roundedBorder)
+                            }
+                        }
+                        InspectorSection(AppStrings.t("Queue", tr: "Kuyruk")) {
+                            if vm.jobs.isEmpty {
+                                Text(AppStrings.t("No jobs yet.", tr: "Henüz iş yok.")).font(AppTypography.secondary).foregroundStyle(theme.textMuted)
+                            } else {
+                                ForEach(vm.jobs.prefix(12)) { j in
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(String(j.id.prefix(8))).font(AppTypography.mono)
+                                            StatusBadge(j.status.uppercased(), tone: j.status == "succeeded" ? .success : (j.status == "running" ? .accent : (j.status == "failed" ? .error : .neutral)))
+                                        }
+                                        Spacer()
+                                        if j.status == "running" || j.status == "queued" {
+                                            Button(AppStrings.t("Stop", tr: "Durdur")) { Task { await vm.cancelJob(j.id) } }
+                                                .buttonStyle(.bordered)
+                                        } else if let aid = j.assetID {
+                                            Button(AppStrings.t("View", tr: "Aç")) { Task { await vm.loadPreview(for: aid) } }
+                                                .buttonStyle(.bordered)
+                                        }
+                                    }
+                                    .padding(.vertical, 2)
                                 }
                             }
                         }
                     }
-                    .padding(16)
+                    .padding(Spacing.md)
                 }
+                .frame(minWidth: 260, idealWidth: 300, maxWidth: 360)
+                .background(theme.sidebar)
             }
-            .frame(minWidth: 380)
+        }
+    }
 
+    // MARK: - Production
+    private var productionView: some View {
+        VStack(spacing: 0) {
+            WorkspaceHeader(
+                AppStrings.t("Production", tr: "Üretim"),
+                subtitle: AppStrings.t("Multi-agent campaign generation and review pipeline", tr: "Çok ajanlı kampanya üretimi ve inceleme hattı")
+            )
             ScrollView {
-                if let asset = vm.assets.first(where: { $0.id == vm.selectedAssetID }) ?? vm.assets.first {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let img = vm.thumbnails[asset.id] {
-                            Image(nsImage: img)
-                                .resizable()
-                                .scaledToFit()
-                                .cornerRadius(8)
-                        }
-                        Text(asset.prompt).font(.callout)
-                        Divider()
-                        Group {
-                            Text("Model: \(asset.modelID) (\(asset.commercialStatus))")
-                            Text("Revision: \(asset.modelRevision.prefix(12))")
-                            Text("Seed: \(asset.seed) · \(asset.width)×\(asset.height)")
-                            Text("SHA-256: \(asset.sha256.prefix(16))…")
-                            Text("Synthetic provenance: \(asset.syntheticLabel ? "Yes" : "No")")
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                        if asset.commercialStatus != "allowed" {
-                            Text("Research-only / unknown license: commercial export is blocked (internal preview only).")
-                                .font(.caption2.bold())
-                                .foregroundStyle(.orange)
-                        }
-
+                VStack(alignment: .leading, spacing: Spacing.lg) {
+                    InspectorSection(AppStrings.t("Campaign Brief", tr: "Kampanya Özeti")) {
+                        TextEditor(text: $vm.brief)
+                            .font(AppTypography.body)
+                            .frame(height: 80)
+                            .overlay(RoundedRectangle(cornerRadius: Radii.control).stroke(theme.border))
                         HStack {
-                            Button("Internal Export") {
-                                Task { await vm.exportAsset(asset, mode: "internal") }
+                            Stepper(AppStrings.t("Shots: \(vm.shotCount)", tr: "Kare: \(vm.shotCount)"), value: $vm.shotCount, in: 1...8)
+                            Picker(AppStrings.t("Character", tr: "Karakter"), selection: $vm.selectedCharacterID) {
+                                Text(AppStrings.t("None", tr: "Yok")).tag(String?.none)
+                                ForEach(vm.characters) { c in Text(c.name).tag(Optional(c.id)) }
                             }
-                            .buttonStyle(.bordered)
-                            Button("Commercial Export") {
-                                Task { await vm.exportAsset(asset, mode: "commercial") }
+                            Button {
+                                Task { await vm.runWorkflow() }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if vm.isRunningWorkflow { ProgressView().controlSize(.small) }
+                                    Text(AppStrings.t("Run Workflow", tr: "Çalıştır"))
+                                }
                             }
                             .buttonStyle(.borderedProminent)
-                            .disabled(asset.commercialStatus != "allowed")
-                        }
-                        HStack {
-                            Button("Approve") {
-                                Task { await vm.approveAsset(asset.id, commercialExport: false) }
-                            }
-                            .buttonStyle(.bordered)
-                            Spacer()
-                            Button("Delete", role: .destructive) {
-                                Task { await vm.deleteAsset(asset.id) }
-                            }
-                            .buttonStyle(.borderless)
-                        }
-
-                        Divider()
-                        Text("Edit Image (FLUX.2 Klein 4B)").font(.headline)
-                        TextField("Describe change (e.g. warmer sunset light)", text: $editPrompt)
-                        Button("Queue Edit") {
-                            Task {
-                                await vm.editAsset(asset, editPrompt: editPrompt)
-                                editPrompt = ""
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(vm.isGenerating || editPrompt.trimmingCharacters(in: .whitespaces).isEmpty)
-
-                        Divider()
-                        Text("VLM Reviews").font(.headline)
-                        if let reviews = vm.reviewsByAsset[asset.id] {
-                            if reviews.isEmpty {
-                                Text("No reviews recorded yet.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                ForEach(reviews) { r in
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text("\(r.verdict.uppercased()) · \(r.reviewerModel)")
-                                            .font(.caption.bold())
-                                        if !r.evidence.isEmpty {
-                                            Text("Evidence: \(r.evidence.joined(separator: "; "))")
-                                                .font(.caption2)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                        if !r.issues.isEmpty {
-                                            Text("Issues: \(r.issues.joined(separator: "; "))")
-                                                .font(.caption2)
-                                                .foregroundStyle(.orange)
-                                        }
-                                    }
-                                    .padding(8)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Color.secondary.opacity(0.08))
-                                    .cornerRadius(6)
-                                }
-                            }
-                        } else {
-                            Button("Load Reviews") {
-                                Task { await vm.loadReviews(for: asset.id) }
-                            }
-                            .buttonStyle(.bordered)
+                            .tint(theme.accent)
+                            .disabled(!vm.isConnected || vm.isRunningWorkflow)
                         }
                     }
-                    .padding(16)
-                } else {
-                    ContentUnavailableView("No Selection", systemImage: "sidebar.right", description: Text("Select an image from the grid to inspect metadata and reviews."))
+                    InspectorSection(AppStrings.t("Runs", tr: "Çalışmalar")) {
+                        if vm.workflows.isEmpty {
+                            Text(AppStrings.t("No workflow runs yet.", tr: "Henüz çalışma yok.")).font(AppTypography.secondary).foregroundStyle(theme.textMuted)
+                        } else {
+                            ForEach(vm.workflows) { run in
+                                HStack(alignment: .top) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(run.brief).font(AppTypography.body.weight(.medium))
+                                        HStack(spacing: 6) {
+                                            StatusBadge(run.status.uppercased(), tone: run.status == "running" ? .accent : (run.status == "awaiting_human_review" ? .success : .neutral))
+                                            Text("retries \(run.retryCount)/\(run.maxRetries) · \(run.id.prefix(8))")
+                                                .font(AppTypography.mono)
+                                                .foregroundStyle(theme.textMuted)
+                                        }
+                                    }
+                                    Spacer()
+                                    if run.status == "running" || run.status == "planned" {
+                                        Button(AppStrings.t("Stop", tr: "Durdur")) { Task { await vm.cancelWorkflow(run.id) } }
+                                            .buttonStyle(.bordered)
+                                    } else {
+                                        Button(AppStrings.t("Delete", tr: "Sil"), role: .destructive) { pendingDeleteWorkflow = run }
+                                            .buttonStyle(.borderless)
+                                    }
+                                }
+                                .padding(.vertical, 4)
+                            }
+                        }
+                    }
                 }
+                .padding(Spacing.xl)
             }
-            .frame(minWidth: 280, maxWidth: 360)
         }
     }
 
-    private var settingsView: some View {
-        Form {
-            Section("Loopback API Connection") {
-                TextField("Server URL (127.0.0.1 only)", text: $vm.serverURL)
-                SecureField("Session Token", text: $vm.sessionToken)
-                Button("Connect & Refresh") {
-                    Task { await vm.refreshAll() }
+    // MARK: - Characters
+    private var charactersView: some View {
+        VStack(spacing: 0) {
+            WorkspaceHeader(
+                AppStrings.t("Characters", tr: "Karakterler"),
+                subtitle: AppStrings.t("Synthetic profiles, reference galleries, and version history", tr: "Sentetik profiller, referans galerisi ve sürüm geçmişi")
+            )
+            HSplitView {
+                VStack(spacing: 0) {
+                    List(vm.characters, selection: $selectedCharID) { c in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text(c.name).font(AppTypography.body.weight(.medium))
+                                Spacer()
+                                StatusBadge("SYNTHETIC", tone: .accent)
+                            }
+                            Text("\(c.referenceAssetIDs.count) refs").font(AppTypography.mono).foregroundStyle(theme.textMuted)
+                        }
+                        .tag(c.id)
+                    }
+                    Divider()
+                    VStack(spacing: Spacing.xs) {
+                        TextField(AppStrings.t("Name", tr: "Ad"), text: $newCharName).textFieldStyle(.roundedBorder)
+                        TextField(AppStrings.t("Appearance", tr: "Görünüm"), text: $newCharAppearance).textFieldStyle(.roundedBorder)
+                        TextField(AppStrings.t("Style", tr: "Stil"), text: $newCharStyle).textFieldStyle(.roundedBorder)
+                        Button(AppStrings.t("Create Character", tr: "Karakter Oluştur")) {
+                            Task {
+                                await vm.createCharacter(name: newCharName, appearance: newCharAppearance, style: newCharStyle)
+                                newCharName = ""; newCharAppearance = ""; newCharStyle = ""
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(theme.accent)
+                        .disabled(!vm.isConnected || newCharName.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .padding(Spacing.sm)
+                    .background(theme.surface)
                 }
-                .buttonStyle(.borderedProminent)
-            }
-            Section("Privacy & Safety") {
-                Text("Tokens are kept in memory only and never logged. API requests are restricted to 127.0.0.1/localhost.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .frame(minWidth: 250, maxWidth: 320)
+
+                ScrollView {
+                    if let c = vm.characters.first(where: { $0.id == selectedCharID }) ?? vm.characters.first {
+                        VStack(alignment: .leading, spacing: Spacing.lg) {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(c.name).font(AppTypography.sectionTitle)
+                                    Text(c.consentNote).font(AppTypography.metadata).foregroundStyle(theme.textMuted)
+                                }
+                                Spacer()
+                                Button(AppStrings.t("Delete", tr: "Sil"), role: .destructive) { pendingDeleteCharacter = c }
+                                    .buttonStyle(.bordered)
+                            }
+                            InspectorSection(AppStrings.t("Profile", tr: "Profil")) {
+                                Text("Appearance: \(c.appearance)").font(AppTypography.body)
+                                Text("Style: \(c.style)").font(AppTypography.secondary).foregroundStyle(theme.textSecondary)
+                            }
+                            InspectorSection(AppStrings.t("Reference Images", tr: "Referans Görseller")) {
+                                Text("Attached IDs: \(c.referenceAssetIDs.isEmpty ? "none" : c.referenceAssetIDs.map { String($0.prefix(8)) }.joined(separator: ", "))")
+                                    .font(AppTypography.mono)
+                                HStack {
+                                    Picker(AppStrings.t("Asset", tr: "Görsel"), selection: $refAssetToAttach) {
+                                        Text("—").tag(String?.none)
+                                        ForEach(vm.assets) { a in Text("\(a.prompt.prefix(30)) (\(a.seed))").tag(Optional(a.id)) }
+                                    }
+                                    Button(AppStrings.t("Attach", tr: "Ekle")) {
+                                        if let aid = refAssetToAttach {
+                                            Task { await vm.attachCharacterReference(characterID: c.id, assetID: aid) }
+                                        }
+                                    }
+                                    .disabled(refAssetToAttach == nil)
+                                }
+                            }
+                            InspectorSection(AppStrings.t("Version History", tr: "Sürüm Geçmişi")) {
+                                let vs = vm.characterVersions[c.id] ?? []
+                                if vs.isEmpty {
+                                    Text(AppStrings.t("No prior versions recorded yet.", tr: "Önceki sürüm kaydı yok.")).font(AppTypography.secondary).foregroundStyle(theme.textMuted)
+                                } else {
+                                    ForEach(vs) { v in
+                                        Text("v\(v.version) · \(v.changeNote) · \(v.style)").font(AppTypography.mono)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(Spacing.xl)
+                        .task(id: c.id) { await vm.loadCharacterVersions(c.id) }
+                    } else {
+                        EmptyStateCard(
+                            icon: "person.crop.rectangle",
+                            title: AppStrings.t("No Character Selected", tr: "Karakter Seçilmedi"),
+                            message: AppStrings.t("Create a synthetic fictional profile to manage references and versions.", tr: "Referans ve sürümleri yönetmek için sentetik karakter oluşturun.")
+                        )
+                    }
+                }
             }
         }
-        .formStyle(.grouped)
     }
 
-    private func statCard(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title3.bold())
+    // MARK: - Assets
+    private var filteredAssets: [AssetRecord] {
+        if assetSearch.trimmingCharacters(in: .whitespaces).isEmpty { return vm.assets }
+        return vm.assets.filter { $0.prompt.localizedCaseInsensitiveContains(assetSearch) || $0.modelID.localizedCaseInsensitiveContains(assetSearch) }
+    }
+
+    private var assetsView: some View {
+        VStack(spacing: 0) {
+            WorkspaceHeader(
+                AppStrings.t("Assets", tr: "Görseller"),
+                subtitle: AppStrings.t("Browse, inspect provenance, and enforce export policy", tr: "Önizleme, köken doğrulama ve dışa aktarım politikası")
+            ) {
+                TextField(AppStrings.t("Filter prompt or model…", tr: "İstem veya model ara…"), text: $assetSearch)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 220)
+            }
+            HSplitView {
+                ScrollView {
+                    if filteredAssets.isEmpty {
+                        EmptyStateCard(
+                            icon: "photo.on.rectangle",
+                            title: AppStrings.t("No Assets Found", tr: "Görsel Bulunamadı"),
+                            message: AppStrings.t("Generated assets appear here with full provenance.", tr: "Üretilen görseller köken bilgileriyle burada listelenir.")
+                        )
+                    } else {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: Spacing.md)], spacing: Spacing.md) {
+                            ForEach(filteredAssets) { asset in
+                                let isSel = vm.selectedAssetID == asset.id
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ZStack(alignment: .topTrailing) {
+                                        if let img = vm.thumbnails[asset.id] {
+                                            Image(nsImage: img).resizable().aspectRatio(1, contentMode: .fill).clipped()
+                                        } else {
+                                            Rectangle().fill(theme.elevated).aspectRatio(1, contentMode: .fit)
+                                                .overlay(ProgressView().controlSize(.small))
+                                                .task(id: asset.id) { await vm.loadThumbnail(for: asset.id) }
+                                        }
+                                        if asset.approved {
+                                            StatusBadge("APPROVED", tone: .success).padding(6)
+                                        }
+                                    }
+                                    .cornerRadius(6)
+                                    Text(asset.prompt).font(AppTypography.metadata).lineLimit(2)
+                                    Text("\(asset.width)×\(asset.height) · seed \(asset.seed)").font(AppTypography.mono).foregroundStyle(theme.textMuted)
+                                }
+                                .padding(Spacing.sm)
+                                .background(isSel ? theme.elevated : theme.surface)
+                                .overlay(RoundedRectangle(cornerRadius: Radii.panel).stroke(isSel ? theme.accent : theme.border, lineWidth: isSel ? 1.5 : 1))
+                                .cornerRadius(Radii.panel)
+                                .onTapGesture {
+                                    vm.selectedAssetID = asset.id
+                                    Task { await vm.loadReviews(for: asset.id) }
+                                }
+                            }
+                        }
+                        .padding(Spacing.lg)
+                    }
+                }
+                .frame(minWidth: 420)
+
+                ScrollView {
+                    if let asset = vm.assets.first(where: { $0.id == vm.selectedAssetID }) ?? filteredAssets.first {
+                        VStack(alignment: .leading, spacing: Spacing.md) {
+                            if let img = vm.thumbnails[asset.id] {
+                                Image(nsImage: img).resizable().scaledToFit().cornerRadius(Radii.preview)
+                            }
+                            InspectorSection(AppStrings.t("Provenance", tr: "Köken")) {
+                                Text(asset.prompt).font(AppTypography.body)
+                                Text("Model: \(asset.modelID) (\(asset.commercialStatus))").font(AppTypography.mono).foregroundStyle(theme.textSecondary)
+                                Text("SHA-256: \(asset.sha256.prefix(18))…").font(AppTypography.mono).foregroundStyle(theme.textMuted)
+                                if asset.commercialStatus != "allowed" {
+                                    StatusBadge(AppStrings.t("RESEARCH-ONLY · COMMERCIAL BLOCKED", tr: "TİCARİ DIŞA AKTARIM ENGELLİ"), tone: .warning)
+                                }
+                            }
+                            InspectorSection(AppStrings.t("Export & Approval", tr: "Dışa Aktarım ve Onay")) {
+                                HStack {
+                                    Button(AppStrings.t("Internal Export", tr: "Dahili")) { Task { await vm.exportAsset(asset, mode: "internal") } }
+                                        .buttonStyle(.bordered)
+                                    Button(AppStrings.t("Commercial Export", tr: "Ticari")) { Task { await vm.exportAsset(asset, mode: "commercial") } }
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(theme.accent)
+                                        .disabled(asset.commercialStatus != "allowed")
+                                }
+                                HStack {
+                                    Button(AppStrings.t("Approve", tr: "Onayla")) { Task { await vm.approveAsset(asset.id, commercialExport: false) } }
+                                        .buttonStyle(.bordered)
+                                    Spacer()
+                                    Button(AppStrings.t("Delete", tr: "Sil"), role: .destructive) { pendingDeleteAsset = asset }
+                                        .buttonStyle(.borderless)
+                                }
+                            }
+                            InspectorSection(AppStrings.t("Edit (FLUX.2 Klein 4B)", tr: "Düzenle (FLUX.2 Klein 4B)")) {
+                                TextField(AppStrings.t("Describe change…", tr: "Değişikliği yazın…"), text: $editPrompt).textFieldStyle(.roundedBorder)
+                                Button(AppStrings.t("Queue Edit", tr: "Düzenleme Ekle")) {
+                                    Task { await vm.editAsset(asset, editPrompt: editPrompt); editPrompt = "" }
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(vm.isGenerating || editPrompt.trimmingCharacters(in: .whitespaces).isEmpty)
+                            }
+                        }
+                        .padding(Spacing.md)
+                    } else {
+                        EmptyStateCard(
+                            icon: "sidebar.right",
+                            title: AppStrings.t("No Selection", tr: "Seçim Yok"),
+                            message: AppStrings.t("Select an asset from the grid to inspect metadata and export options.", tr: "Ayrıntıları görmek için bir görsel seçin.")
+                        )
+                    }
+                }
+                .frame(minWidth: 260, idealWidth: 300, maxWidth: 360)
+                .background(theme.sidebar)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color.secondary.opacity(0.08))
-        .cornerRadius(8)
     }
 }

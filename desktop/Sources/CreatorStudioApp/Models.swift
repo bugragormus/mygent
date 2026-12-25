@@ -16,6 +16,7 @@ public struct SystemInfo: Codable, Sendable {
     public let workerMode: String
     public let agentMode: String?
     public let runtimeAvailable: Bool
+    public let activeResourceOwner: String?
     public let capabilities: [String]
     public let freeDiskGB: Double
     public let minFreeDiskGB: Double
@@ -26,6 +27,7 @@ public struct SystemInfo: Codable, Sendable {
         case workerMode = "worker_mode"
         case agentMode = "agent_mode"
         case runtimeAvailable = "runtime_available"
+        case activeResourceOwner = "active_resource_owner"
         case freeDiskGB = "free_disk_gb"
         case minFreeDiskGB = "min_free_disk_gb"
         case memoryFreePct = "memory_free_pct"
@@ -129,12 +131,14 @@ public struct CharacterRecord: Codable, Identifiable, Sendable {
     public let consentNote: String
     public let appearance: String
     public let style: String
+    public let referenceAssetIDs: [String]
     public let createdAt: String
 
     enum CodingKeys: String, CodingKey {
         case id, name, appearance, style
         case isSynthetic = "is_synthetic"
         case consentNote = "consent_note"
+        case referenceAssetIDs = "reference_asset_ids"
         case createdAt = "created_at"
     }
 }
@@ -238,4 +242,164 @@ public struct WorkflowRunRequestBody: Codable, Sendable {
         case maxRetries = "max_retries"
         case characterID = "character_id"
     }
+}
+
+public struct ModelStatusRecord: Codable, Identifiable, Sendable {
+    public let id: String
+    public let repo: String
+    public let revision: String
+    public let runtime: String
+    public let architecture: String
+    public let capabilities: [String]
+    public let quantization: String
+    public let diskBytes: Int64
+    public let measuredPeakMemoryMB: Double?
+    public let license: String
+    public let commercialStatus: String
+    public let validationStatus: String
+    public let locallyCached: Bool
+    public let compatibilityStatus: String
+    public let adapterID: String?
+    public let executable: Bool
+
+    public var diskSizeGB: Double { Double(diskBytes) / (1024 * 1024 * 1024) }
+
+    enum CodingKeys: String, CodingKey {
+        case id, repo, revision, runtime, architecture, capabilities, quantization, license, executable
+        case diskBytes = "disk_bytes"
+        case measuredPeakMemoryMB = "measured_peak_memory_mb"
+        case commercialStatus = "commercial_status"
+        case validationStatus = "validation_status"
+        case locallyCached = "locally_cached"
+        case compatibilityStatus = "compatibility_status"
+        case adapterID = "adapter_id"
+    }
+}
+
+public struct HubSearchItem: Codable, Identifiable, Sendable {
+    public var id: String { repo }
+    public let repo: String
+    public let revision: String
+    public let runtime: String
+    public let architecture: String
+    public let quantization: String
+    public let license: String
+    public let downloads: Int?
+    public let likes: Int?
+    public let compatibilityStatus: String
+    public let adapterID: String?
+    public let executable: Bool
+    public let runtimeRequirements: String
+
+    enum CodingKeys: String, CodingKey {
+        case repo, revision, runtime, architecture, quantization, license, downloads, likes, executable
+        case compatibilityStatus = "compatibility_status"
+        case adapterID = "adapter_id"
+        case runtimeRequirements = "runtime_requirements"
+    }
+}
+
+public struct HubSearchResponse: Codable, Sendable {
+    public let query: String
+    public let results: [HubSearchItem]
+}
+
+public struct ModelDownloadRecord: Codable, Identifiable, Sendable {
+    public let id: String
+    public let modelID: String
+    public let repo: String
+    public let revision: String
+    public let status: String
+    public let progress: Double
+    public let checksum: String?
+    public let errorMessage: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, repo, revision, status, progress, checksum
+        case modelID = "model_id"
+        case errorMessage = "error_message"
+    }
+}
+
+public struct CharacterVersionRecord: Codable, Identifiable, Sendable {
+    public let id: String
+    public let version: Int
+    public let name: String
+    public let appearance: String
+    public let style: String
+    public let referenceAssetIDs: [String]
+    public let changeNote: String
+    public let createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, version, name, appearance, style
+        case referenceAssetIDs = "reference_asset_ids"
+        case changeNote = "change_note"
+        case createdAt = "created_at"
+    }
+}
+
+public struct WorkflowStepRecord: Codable, Identifiable, Sendable {
+    public let id: String
+    public let agentID: String
+    public let capability: String
+    public let onSuccess: String
+    public let onRetry: String?
+    public let onFailure: String
+    public let maxRetries: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id, capability
+        case agentID = "agent_id"
+        case onSuccess = "on_success"
+        case onRetry = "on_retry"
+        case onFailure = "on_failure"
+        case maxRetries = "max_retries"
+    }
+}
+
+public struct WorkflowDefinitionRecord: Codable, Identifiable, Sendable {
+    public let id: String
+    public let name: String
+    public let version: Int
+    public let description: String
+    public let entryStepID: String
+    public let steps: [WorkflowStepRecord]
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, version, description, steps
+        case entryStepID = "entry_step_id"
+    }
+}
+
+public struct AgentMemoryRecord: Codable, Identifiable, Sendable {
+    public let id: String
+    public let key: String
+    public let value: String
+    public let projectID: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, key, value
+        case projectID = "project_id"
+    }
+}
+
+public struct AgentExecutionRecord: Codable, Identifiable, Sendable {
+    public let id: String
+    public let status: String
+    public let errorMessage: String?
+    public let elapsedMS: Int
+    public let createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, status
+        case errorMessage = "error_message"
+        case elapsedMS = "elapsed_ms"
+        case createdAt = "created_at"
+    }
+}
+
+public struct ProjectAssignmentsRecord: Codable, Sendable {
+    public let characters: [String]
+    public let agents: [String]
 }

@@ -785,6 +785,12 @@ def create_app(
             raise HTTPException(status_code=404, detail="Project not found")
         return [a.model_dump(mode="json") for a in repo.list_assets(limit=500) if a.project_id == project_id]
 
+    @app.get("/projects/{project_id}/assignments", dependencies=[Depends(require_auth)])
+    def list_project_assignments(project_id: str) -> dict[str, Any]:
+        if not repo.projects.get_project(project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        return repo.projects.list_assignments(project_id)
+
     @app.post("/projects/{project_id}/assignments", dependencies=[Depends(require_auth)], status_code=201)
     def assign_to_project(project_id: str, body: AssignRequest) -> dict[str, Any]:
         if not repo.projects.get_project(project_id):
