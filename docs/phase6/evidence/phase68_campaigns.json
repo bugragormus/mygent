@@ -1,0 +1,75 @@
+{
+  "phase": "6.8",
+  "offline_env": true,
+  "disk_before_gib": 50.0,
+  "disk_after_gib": 50.01,
+  "swap_before_mb": 3940.69,
+  "swap_after_mb": 3932.69,
+  "campaign_a_tr_mila": {
+    "brief": {
+      "campaign_id": "camp-a-tr-mila",
+      "project_id": "default",
+      "template_id": "tpl-character-video-campaign",
+      "name": "Mila — Mat Seramik Kupa Reklamı",
+      "brief": "Kurgusal mat seramik kahve kupası markası için 15 saniyelik sıcak, modern Türkçe dikey reklam videosu.",
+      "product_description": "Mat dokulu toprak rengi el yapımı görünümlü seramik kahve kupası",
+      "brand_name": "Kupa Atelier (Synthetic)",
+      "language": "tr",
+      "character_id": "mila-synthetic",
+      "voice_profile_id": null,
+      "aspect": "9:16",
+      "scene_count": 3,
+      "retry_limit": 1
+    },
+    "script_tr": "Sadece seslendirme metni:\n\n\"Kahve, bir mat seramik kahve kupasıyla daha sıcak bir gece. Mat seramik, kahvenin tadını daha iyi anlamanı sağlar.\"",
+    "llm_s": 2.3,
+    "chatterbox_vo_s": 5.31,
+    "video_meta": {
+      "width": 1080,
+      "height": 1920,
+      "duration_s": 15.0,
+      "fps": 30.0,
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "audio_sample_rate": 48000,
+      "byte_size": 1642338,
+      "sha256": "93387c9f33eb781868ea3752590fd78f8c8f6bb2b920fd4f02d06380f85c5dcd",
+      "render_s": 1.44,
+      "scene_count": 3,
+      "aspect": "9:16",
+      "quality": "1080p",
+      "has_subtitles": true
+    },
+    "package_zip": {
+      "byte_size": 3071322,
+      "sha256": "6e36d4e54450fd6c54b07fdd7dbeb9a5d26f085a7ac40986b7210f3b4e05c6c1",
+      "asset_count": 7
+    }
+  },
+  "campaign_b_en_product": {
+    "brief": {
+      "campaign_id": "camp-b-en-product",
+      "project_id": "default",
+      "template_id": "tpl-product-photography-campaign",
+      "name": "Nordic Desk Lamp — Product Pack",
+      "brief": "Two studio product photos and a short English voiceover for a minimalist matte black desk lamp.",
+      "product_description": "Minimalist matte black aluminum desk lamp with warm LED glow",
+      "brand_name": "NordicGlow (Synthetic)",
+      "language": "en",
+      "character_id": null,
+      "voice_profile_id": null,
+      "aspect": "1:1",
+      "scene_count": 2,
+      "retry_limit": 1
+    },
+    "script_en": "Elegant simplicity meets functional beauty with our minimalist matte black desk lamp. Warm, focused light for any workspace.",
+    "llm_s": 1.88,
+    "kokoro_vo_s": 3.13,
+    "package_zip": {
+      "byte_size": 781830,
+      "sha256": "58eb7598d41082fec9df105f3b612ae43ce8e93f1f82ac314d65edd81c7cc5eb",
+      "asset_count": 4
+    }
+  },
+  "owner_acceptance": "OWNER_REVIEW_REQUIRED"
+}

@@ -1,12 +1,12 @@
 # Handoff — MyGent (Local AI Creator Studio)
 
 **Updated:** 2026-12-25  
-**Phase Status:** **Phase 6.5B (Option C — Deterministic FFmpeg 9.1 Video Assembly & Native Video Studio) COMPLETE** — zero downloads, generative video deferred.  
+**Phase Status:** **Phase 6.8 (Unified Autonomous Media Production) COMPLETE** — stopping after Phase 6.8 to await owner approval before Phase 6.9.  
 **Branch / Remote:** `main` → `https://github.com/bugragormus/mygent.git`
 
-## Phase 6.5B Deliverables
-- **Video engine:** `backend/src/studio/video/assembler.py` (`9:16`, `1:1`, `16:9` × `720p`/`1080p`, Ken Burns pan/zoom, concat, VO/BGM mix & fade, UTF-8 Turkish SRT `mov_text`, thumbnail extract, FFprobe verify, cancellable `shell=False`).
-- **Persistence & API:** SQLite **v10** (`video_projects`, `video_renders`), `VideoStore`, `/video/projects*`, `/video/renders*` with inherited commercial rights enforcement (`403` commercial export when any source asset is restricted).
-- **Native UI:** `desktop/Sources/CreatorStudioApp/Features/VideoStudioView.swift` (`AVKit` `VideoPlayer`, Graphite Black & Electric Violet, TR/EN, explicit `DETERMINISTIC` badge).
-- **Real verified exports:** `1080×1920`, `1080×1080`, `1920×1080` (`15.0s`, `h264/aac`, **`1.27–1.28s`** render time each, real `Mila` scenes + real Chatterbox TR VO + UTF-8 Turkish SRT); real cancel (`leftover_files=0`).
-- **Local owner review pack:** `outputs/phase65b/owner-review/index.html` (`OWNER_REVIEW_REQUIRED`).
+## Phase 6.8 Highlights
+- **Unified packager & templates:** `backend/src/studio/production/campaign_packager.py` (5 templates, `CampaignBrief`, `<think>`-safe `strip_qwen_think()`, `UnifiedCampaignApproval` requiring image+audio+video approval, safe ZIP exporter re-checking rights & SHA-256 at export time).
+- **Campaign A (TR `Mila` Video Ad — `VERIFIED_REAL`):** `Qwen3-4B` (`2.3s`) + 3× `FLUX.2` Ref Mode + `Chatterbox` TR VO (`5.31s`) + `FFmpeg 9.1` `1080×1920` `15.0s` MP4 (`1.44s`) → **`campaign_a_package.zip` (`3.07 MB`, `7` assets)**.
+- **Campaign B (EN Product Pack, No Character — `VERIFIED_REAL`):** `Qwen3-4B` (`1.88s`) + 2× `Z-Image Turbo Q4` + `Kokoro` EN VO (`3.13s`) → **`campaign_b_package.zip` (`781 KB`, `4` assets)**.
+- **Tests & build:** Backend **`79 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · Release app **`RELEASE_OK`**.
+- **Owner review pack (local, gitignored):** `outputs/phase68/owner-review/index.html` (`OWNER_REVIEW_REQUIRED`).
