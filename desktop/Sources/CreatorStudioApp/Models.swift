@@ -172,6 +172,16 @@ public struct WorkflowRunRecord: Codable, Identifiable, Sendable {
     }
 }
 
+public struct WorkflowRunEnvelope: Codable, Sendable {
+    public let workflowRun: WorkflowRunRecord
+    public let started: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case started
+        case workflowRun = "workflow_run"
+    }
+}
+
 public struct GenerateRequestBody: Codable, Sendable {
     public let modelID: String
     public let prompt: String
@@ -179,19 +189,30 @@ public struct GenerateRequestBody: Codable, Sendable {
     public let height: Int
     public let steps: Int
     public let seed: Int
+    public let sourceAssetID: String?
 
-    public init(modelID: String, prompt: String, width: Int, height: Int, steps: Int, seed: Int) {
+    public init(
+        modelID: String,
+        prompt: String,
+        width: Int,
+        height: Int,
+        steps: Int,
+        seed: Int,
+        sourceAssetID: String? = nil
+    ) {
         self.modelID = modelID
         self.prompt = prompt
         self.width = width
         self.height = height
         self.steps = steps
         self.seed = seed
+        self.sourceAssetID = sourceAssetID
     }
 
     enum CodingKeys: String, CodingKey {
         case prompt, width, height, steps, seed
         case modelID = "model_id"
+        case sourceAssetID = "source_asset_id"
     }
 }
 

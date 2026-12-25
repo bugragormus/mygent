@@ -62,6 +62,8 @@ class WorkflowEngine:
         req: WorkflowRunRequest,
         *,
         cancel_event: threading.Event | None = None,
+        existing_run: WorkflowRun | None = None,
+        on_event: Any | None = None,
     ) -> dict[str, Any]:
         character: Character | None = None
         if req.character_id:
@@ -69,6 +71,28 @@ class WorkflowEngine:
             character = chars.get(req.character_id)
             if character is None:
                 raise ValueError(f"Character '{req.character_id}' not found")
+
+        run = existing_run or self.repo.create_workflow_run(
+            WorkflowRun(
+                project_id=req.project_id,
+                character_id=req.character_id,
+                brief=req.brief,
+                status="running",
+                retry_count=0,
+                max_retries=min(req.max_retries, 2),
+                plan={},
+            )
+        )
+        if on_event:
+            on_event("workflow_updated", run.model_dump(mode="json"))
+
+        if cancel_event and cancel_event.is_set():
+            updated = self.repo.update_workflow_run(run.id, status="cancelled", retry_count=0)
+            return {
+                "workflow_run": (updated or run).model_dump(mode="json"),
+                "plan": {},
+                "shots": [],
+            }
 
         plan: ProductionPlan = self.planner.plan(
             req.brief,
@@ -79,18 +103,9 @@ class WorkflowEngine:
             width=req.width,
             height=req.height,
         )
-
-        run = self.repo.create_workflow_run(
-            WorkflowRun(
-                project_id=req.project_id,
-                character_id=req.character_id,
-                brief=req.brief,
-                status="running",
-                retry_count=0,
-                max_retries=min(req.max_retries, 2),
-                plan=plan.model_dump(mode="json"),
-            )
-        )
+        self.repo.update_workflow_plan(run.id, plan.model_dump(mode="json"))
+        if on_event:
+            on_event("workflow_updated", (self.repo.get_workflow_run(run.id) or run).model_dump(mode="json"))
 
         shot_outcomes: list[dict[str, Any]] = []
         total_retries = 0

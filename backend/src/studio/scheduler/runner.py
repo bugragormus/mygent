@@ -194,11 +194,21 @@ class Scheduler:
                 if updated:
                     self.events.publish("job_updated", updated.model_dump(mode="json"))
 
+            source_path: Path | None = None
+            parent_ids: list[str] = []
+            if req.source_asset_id:
+                src_asset = self.repo.get_asset(req.source_asset_id)
+                if src_asset is None:
+                    raise AdapterError("SOURCE_ASSET_NOT_FOUND", f"Source asset '{req.source_asset_id}' not found.")
+                source_path = safe_resolve(self.settings.assets_dir, src_asset.relative_path)
+                parent_ids = [src_asset.id]
+
             self.adapter.load(model)
             result = self.adapter.generate(
                 model,
                 req,
                 out_path,
+                source_image_path=source_path,
                 progress_cb=on_progress,
                 cancel_event=cancel_event,
                 timeout_s=self.settings.max_job_timeout_s,
@@ -209,6 +219,7 @@ class Scheduler:
                 project_id=req.project_id,
                 character_id=req.character_id,
                 job_id=job.id,
+                parent_ids=parent_ids,
                 relative_path=rel_path,
                 sha256=sha256_file(result.output_path),
                 byte_size=result.output_path.stat().st_size,

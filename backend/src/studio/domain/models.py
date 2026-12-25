@@ -106,6 +106,7 @@ class GenerationRequest(BaseModel):
     project_id: str | None = None
     character_id: str | None = None
     workflow_run_id: str | None = None
+    source_asset_id: str | None = None
     idempotency_key: str | None = Field(default=None, max_length=128)
 
     @field_validator("width", "height")

@@ -40,6 +40,7 @@ class ImageAdapter(Protocol):
         request: GenerationRequest,
         output_path: Path,
         *,
+        source_image_path: Path | None = None,
         progress_cb: Callable[[float | None], None] | None = None,
         cancel_event: threading.Event | None = None,
         timeout_s: int = 600,

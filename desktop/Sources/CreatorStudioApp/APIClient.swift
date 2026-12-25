@@ -129,8 +129,22 @@ public actor APIClient {
         )
     }
 
-    public func runWorkflow(_ body: WorkflowRunRequestBody) async throws {
-        let _: EmptyResponse = try await requestIgnoreBody("POST", path: "/workflows/run", body: body)
+    public func runWorkflow(_ body: WorkflowRunRequestBody) async throws -> WorkflowRunEnvelope {
+        try await request("POST", path: "/workflows/run", body: body)
+    }
+
+    public func streamEvents(onEvent: @escaping @Sendable (String) -> Void) async throws {
+        let req = makeRequest("GET", path: "/events", requiresAuth: true)
+        let (bytes, response) = try await session.bytes(for: req)
+        try validate(response, data: Data())
+        for try await line in bytes.lines {
+            if line.hasPrefix("event:") {
+                let evt = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
+                if !evt.isEmpty && evt != "connected" {
+                    onEvent(evt)
+                }
+            }
+        }
     }
 
     private struct EmptyResponse: Codable {}

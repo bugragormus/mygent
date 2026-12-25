@@ -62,6 +62,19 @@ def default_model_registry() -> list[ModelRecord]:
             validation_status=ValidationStatus.UNVERIFIED,
         ),
         ModelRecord(
+            id="flux2-klein-4b-q4",
+            repo="mflux-community/flux2-klein-4b-mflux-q4",
+            revision="794cd159538149ad9830848508c31f0ea7088e58",
+            runtime="mflux",
+            architecture="flux2-klein-4b",
+            capabilities=["text-to-image", "image-edit"],
+            quantization="q4",
+            disk_bytes=int(4.30 * 1024**3),
+            license="Apache-2.0",
+            commercial_status=CommercialStatus.ALLOWED,
+            validation_status=ValidationStatus.UNVERIFIED,
+        ),
+        ModelRecord(
             id="chatr-omni-2.1-mlx-4bit",
             repo="VisualInference/ChatR-Omni-Image-2.1-Uncensored-MLX-4bit",
             revision="unpinned",
@@ -543,6 +556,17 @@ class Repository:
                 "SELECT * FROM workflow_runs ORDER BY created_at DESC LIMIT ?", (limit,)
             ).fetchall()
             return [self._row_to_workflow(r) for r in rows]
+
+    def update_workflow_plan(self, run_id: str, plan: dict) -> WorkflowRun | None:
+        with self._lock, self.conn:
+            self.conn.execute(
+                "UPDATE workflow_runs SET plan = ?, updated_at = ? WHERE id = ?",
+                (json.dumps(plan), _now_iso(), run_id),
+            )
+            row = self.conn.execute(
+                "SELECT * FROM workflow_runs WHERE id = ?", (run_id,)
+            ).fetchone()
+            return self._row_to_workflow(row) if row else None
 
     def update_workflow_run(
         self, run_id: str, *, status: str, retry_count: int

@@ -16,6 +16,7 @@ public final class StudioViewModel: ObservableObject {
     @Published public var errorMessage: String?
 
     private var pollTask: Task<Void, Never>?
+    private var sseTask: Task<Void, Never>?
 
     @Published public var systemInfo: SystemInfo?
     @Published public var models: [ModelRecord] = []
@@ -24,6 +25,8 @@ public final class StudioViewModel: ObservableObject {
     @Published public var characters: [CharacterRecord] = []
     @Published public var workflows: [WorkflowRunRecord] = []
     @Published public var reviewsByAsset: [String: [ReviewRecord]] = [:]
+    @Published public var thumbnails: [String: NSImage] = [:]
+    @Published public var selectedAssetID: String?
     @Published public var previewImage: NSImage?
 
     // Image Studio inputs
@@ -61,7 +64,8 @@ public final class StudioViewModel: ObservableObject {
             self.characters = try await charsTask
             self.workflows = try await workflowsTask
             self.isConnected = true
-            self.statusMessage = "Connected (v\(info.version), \(info.workerMode))"
+            self.statusMessage = "Connected (v\(info.version), \(info.workerMode), agents: \(info.agentMode ?? "unknown"))"
+            startEventStreamIfNeeded()
         } catch {
             self.isConnected = false
             self.errorMessage = error.localizedDescription
@@ -92,6 +96,37 @@ public final class StudioViewModel: ObservableObject {
                 jobs.insert(env.job, at: 0)
             }
             statusMessage = "Queued job \(env.job.id.prefix(8))… running in background"
+            startPollingIfNeeded()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func editAsset(_ asset: AssetRecord, editPrompt: String) async {
+        guard !isGenerating else { return }
+        let trimmed = editPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        isGenerating = true
+        errorMessage = nil
+        statusMessage = "Submitting edit job (FLUX.2 Klein 4B)…"
+        defer { isGenerating = false }
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let env = try await client.enqueueGeneration(
+                GenerateRequestBody(
+                    modelID: "flux2-klein-4b-q4",
+                    prompt: trimmed,
+                    width: asset.width,
+                    height: asset.height,
+                    steps: 4,
+                    seed: asset.seed + 1,
+                    sourceAssetID: asset.id
+                )
+            )
+            if !jobs.contains(where: { $0.id == env.job.id }) {
+                jobs.insert(env.job, at: 0)
+            }
+            statusMessage = "Queued edit job \(env.job.id.prefix(8))…"
             startPollingIfNeeded()
         } catch {
             errorMessage = error.localizedDescription
@@ -129,9 +164,26 @@ public final class StudioViewModel: ObservableObject {
             try await client.deleteAsset(assetID: assetID)
             assets.removeAll { $0.id == assetID }
             reviewsByAsset.removeValue(forKey: assetID)
+            thumbnails.removeValue(forKey: assetID)
+            if selectedAssetID == assetID {
+                selectedAssetID = nil
+            }
             statusMessage = "Deleted asset \(assetID.prefix(8))"
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    public func loadThumbnail(for assetID: String) async {
+        if thumbnails[assetID] != nil { return }
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let data = try await client.fetchAssetBytes(assetID: assetID)
+            if let img = NSImage(data: data) {
+                thumbnails[assetID] = img
+            }
+        } catch {
+            // Keep placeholder gracefully if fetch fails transiently.
         }
     }
 
@@ -241,12 +293,11 @@ public final class StudioViewModel: ObservableObject {
         guard !isRunningWorkflow else { return }
         isRunningWorkflow = true
         errorMessage = nil
-        statusMessage = "Running campaign workflow (planner → generate → VLM review)…"
-        startPollingIfNeeded()
+        statusMessage = "Starting workflow…"
         defer { isRunningWorkflow = false }
         do {
             let client = try APIClient(baseURLString: serverURL, token: sessionToken)
-            try await client.runWorkflow(
+            let env = try await client.runWorkflow(
                 WorkflowRunRequestBody(
                     brief: brief,
                     modelID: selectedModelID,
@@ -254,10 +305,35 @@ public final class StudioViewModel: ObservableObject {
                     characterID: selectedCharacterID
                 )
             )
-            statusMessage = "Workflow completed — awaiting human review"
-            await refreshAll()
+            if !workflows.contains(where: { $0.id == env.workflowRun.id }) {
+                workflows.insert(env.workflowRun, at: 0)
+            }
+            statusMessage = "Workflow \(env.workflowRun.id.prefix(8)) running in background…"
+            startPollingIfNeeded()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func startEventStreamIfNeeded() {
+        guard sseTask == nil else { return }
+        let urlString = serverURL
+        let token = sessionToken
+        sseTask = Task { [weak self] in
+            defer {
+                Task { @MainActor in self?.sseTask = nil }
+            }
+            do {
+                let client = try APIClient(baseURLString: urlString, token: token)
+                try await client.streamEvents { [weak self] _ in
+                    Task { @MainActor in
+                        guard let self else { return }
+                        await self.refreshAll()
+                    }
+                }
+            } catch {
+                // SSE stream closed or unreachable; fallback polling still works when jobs are active.
+            }
         }
     }
 }

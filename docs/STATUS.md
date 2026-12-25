@@ -64,8 +64,12 @@ Aktif milestone: **M5 — Hardening** (tamamlandı; M0–M5 tamam, M6 dağıtım
 - [x] **PASS** — Lisans ve provenance envanteri oluşturuldu ([docs/LICENSES.md](LICENSES.md)).
 - [x] **PASS** — Güvenlik testleri (`127.0.0.1` loopback, auth 401, commercial export 403, path traversal, `shell=False`, `--trust-remote-code` kapalı).
 
-### M6 — Distribution
-- [ ] **NOT RUN** — Python runtime paketleme, signing/notarization (Apple Developer credentials gerektirir) ve clean-Mac offline test.
+### M6 — Distribution & Polish
+- [x] **PASS** — Asenkron `POST /workflows/run` (`202 Accepted`) + canlı SSE `/events` istemcisi.
+- [x] **PASS** — Library thumbnail grid + Inspector paneli (metadata, VLM reviews, export, approve, delete).
+- [x] **PASS** — `FLUX.2 Klein 4B Q4` (`4.30 GB`, Apache-2.0, `sha=794cd159...`) edit adapter ve UI entegrasyonu (model indirmesi kullanıcı onayı bekliyor).
+- [x] **PASS** — Release `.app` paketleyici ([scripts/package_app.sh](../scripts/package_app.sh)) → `dist/Local AI Creator Studio.app` (1.8 MB, ad-hoc imzalı).
+- [ ] **NOT RUN** — Apple Developer ID signing/notarization & Python runtime bundling.
 
 ## Upstream Model ve Runtime Uyumluluk Tablosu
 | Rol | Aday Model / Repo | Runtime | Format | Disk Boyutu | Lisans | Commercial Status | Doğrulama Durumu |

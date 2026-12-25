@@ -15,6 +15,7 @@ desktop/.build/
 # Runtime data, models, generated outputs
 models/
 outputs/
+dist/
 *.safetensors
 *.gguf
 *.ckpt

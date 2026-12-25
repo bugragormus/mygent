@@ -19,18 +19,18 @@ class MfluxAdapter:
         self.cache_limit_gb = cache_limit_gb
         self._loaded_model_id: str | None = None
 
-    def _resolve_bin(self) -> str:
-        if self._explicit_executable:
+    def _resolve_bin(self, name: str = "mflux-generate-z-image-turbo") -> str:
+        if self._explicit_executable and name == "mflux-generate-z-image-turbo":
             return self._explicit_executable
-        found = shutil.which("mflux-generate-z-image-turbo")
+        found = shutil.which(name)
         if found:
             return found
-        fallback = Path.home() / ".local" / "bin" / "mflux-generate-z-image-turbo"
+        fallback = Path.home() / ".local" / "bin" / name
         if fallback.exists():
             return str(fallback)
         raise AdapterError(
             "RUNTIME_UNAVAILABLE",
-            "mflux-generate-z-image-turbo executable not found.",
+            f"{name} executable not found.",
         )
 
     def probe(self) -> bool:
@@ -41,7 +41,7 @@ class MfluxAdapter:
             return False
 
     def capabilities(self) -> set[str]:
-        return {"text-to-image"}
+        return {"text-to-image", "image-edit"}
 
     def load(self, model: ModelRecord) -> None:
         if "text-to-image" not in model.capabilities:
@@ -59,16 +59,25 @@ class MfluxAdapter:
         request: GenerationRequest,
         output_path: Path,
         *,
+        source_image_path: Path | None = None,
         progress_cb: Callable[[float | None], None] | None = None,
         cancel_event: threading.Event | None = None,
         timeout_s: int = 600,
     ) -> GenerationResult:
-        if "text-to-image" not in model.capabilities:
+        is_edit = source_image_path is not None
+        required_cap = "image-edit" if is_edit else "text-to-image"
+        if required_cap not in model.capabilities:
             raise AdapterError(
                 "UNSUPPORTED_CAPABILITY",
-                f"Model '{model.id}' does not support text-to-image.",
+                f"Model '{model.id}' does not support {required_cap}.",
             )
-        exe = self._resolve_bin()
+        exe_name = (
+            "mflux-generate-flux2-edit"
+            if is_edit
+            else "mflux-generate-z-image-turbo"
+        )
+        base_model = "flux2-klein-4b" if is_edit else "z-image-turbo"
+        exe = self._resolve_bin(exe_name)
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
         cmd = [
@@ -76,7 +85,7 @@ class MfluxAdapter:
             "--model",
             model.repo,
             "--base-model",
-            "z-image-turbo",
+            base_model,
             "--prompt",
             request.prompt,
             "--width",
@@ -93,6 +102,8 @@ class MfluxAdapter:
             "--output",
             str(output_path),
         ]
+        if is_edit and source_image_path is not None:
+            cmd.extend(["--image-paths", str(source_image_path)])
         if request.negative_prompt:
             cmd.extend(["--negative-prompt", request.negative_prompt])
 

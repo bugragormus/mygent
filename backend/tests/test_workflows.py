@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -14,6 +15,18 @@ from studio.domain.models import Asset, Character, Review, ReviewVerdict
 
 TOKEN = "test-token-not-secret-123"
 HEADERS = {"Authorization": f"Bearer {TOKEN}"}
+
+
+def _wait_workflow(client: TestClient, run_id: str, timeout_s: float = 10.0) -> dict:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        r = client.get(f"/workflows/{run_id}", headers=HEADERS)
+        assert r.status_code == 200
+        data = r.json()
+        if data["status"] in {"awaiting_human_review", "cancelled", "failed"}:
+            return data
+        time.sleep(0.05)
+    raise AssertionError(f"Workflow {run_id} did not finish within {timeout_s}s")
 
 
 def _settings(tmp_path: Path) -> Settings:
@@ -83,16 +96,16 @@ def test_workflow_three_shots_manual_fallback(tmp_path: Path) -> None:
                 "character_id": char["id"],
             },
         )
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["workflow_run"]["status"] == "awaiting_human_review"
-        assert data["workflow_run"]["retry_count"] == 0
-        assert len(data["shots"]) == 3
+        assert resp.status_code == 202
+        run_id = resp.json()["workflow_run"]["id"]
+        finished = _wait_workflow(client, run_id)
+        assert finished["status"] == "awaiting_human_review"
+        assert finished["retry_count"] == 0
 
-        for shot in data["shots"]:
-            assert shot["asset_id"] is not None
-            assert shot["verdict"] == "manual"
-            reviews = client.get(f"/assets/{shot['asset_id']}/reviews", headers=HEADERS).json()
+        assets = client.get("/assets", headers=HEADERS).json()
+        assert len(assets) == 3
+        for asset in assets:
+            reviews = client.get(f"/assets/{asset['id']}/reviews", headers=HEADERS).json()
             assert len(reviews) == 1
             assert reviews[0]["scores"] is None  # no fabricated scores
 
@@ -112,11 +125,12 @@ def test_workflow_retry_cap_is_bounded_to_two(tmp_path: Path) -> None:
             headers=HEADERS,
             json={"brief": "Studio ceramic bowl", "shot_count": 1, "max_retries": 2},
         )
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["workflow_run"]["retry_count"] == 2
-        assert len(data["shots"][0]["attempts"]) == 3  # initial + 2 retries
-        assert data["workflow_run"]["status"] == "awaiting_human_review"
+        assert resp.status_code == 202
+        finished = _wait_workflow(client, resp.json()["workflow_run"]["id"])
+        assert finished["retry_count"] == 2
+        assert finished["status"] == "awaiting_human_review"
+        jobs = client.get("/jobs", headers=HEADERS).json()
+        assert len(jobs) == 3  # initial + 2 retries
 
 
 def test_workflow_reviewer_error_never_auto_approves(tmp_path: Path) -> None:
@@ -131,10 +145,12 @@ def test_workflow_reviewer_error_never_auto_approves(tmp_path: Path) -> None:
             headers=HEADERS,
             json={"brief": "Morning tea scene", "shot_count": 1, "max_retries": 2},
         )
-        assert resp.status_code == 200
-        shot = resp.json()["shots"][0]
-        assert shot["verdict"] == "manual"
-        reviews = client.get(f"/assets/{shot['asset_id']}/reviews", headers=HEADERS).json()
+        assert resp.status_code == 202
+        _wait_workflow(client, resp.json()["workflow_run"]["id"])
+        assets = client.get("/assets", headers=HEADERS).json()
+        assert len(assets) == 1
+        asset = assets[0]
+        reviews = client.get(f"/assets/{asset['id']}/reviews", headers=HEADERS).json()
+        assert reviews[0]["verdict"] == "manual"
         assert reviews[0]["reviewer_model"] == "error-fallback"
-        asset = client.get(f"/assets/{shot['asset_id']}", headers=HEADERS).json()
         assert asset["approved"] is False

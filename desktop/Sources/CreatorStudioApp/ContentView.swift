@@ -30,6 +30,7 @@ public struct ContentView: View {
     @State private var newCharName: String = ""
     @State private var newCharAppearance: String = ""
     @State private var newCharStyle: String = ""
+    @State private var editPrompt: String = ""
 
     public init() {}
 
@@ -347,63 +348,170 @@ public struct ContentView: View {
     }
 
     private var libraryView: some View {
-        List(vm.assets) { asset in
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(asset.prompt).lineLimit(2).font(.callout)
-                        Text("\(asset.width)×\(asset.height) · seed \(asset.seed) · \(asset.modelID) · \(asset.commercialStatus) \(asset.syntheticLabel ? "· synthetic" : "") \(asset.approved ? "· APPROVED" : "")")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Reviews") {
-                        Task { await vm.loadReviews(for: asset.id) }
-                    }
-                    Button("Export PNG") {
-                        Task { await vm.exportAsset(asset) }
-                    }
-                    Button("Approve") {
-                        Task { await vm.approveAsset(asset.id, commercialExport: false) }
-                    }
-                    Button("Commercial Export") {
-                        Task { await vm.approveAsset(asset.id, commercialExport: true) }
-                    }
-                    .disabled(asset.commercialStatus != "allowed")
-                    Button("Delete", role: .destructive) {
-                        Task { await vm.deleteAsset(asset.id) }
-                    }
-                    .buttonStyle(.borderless)
-                }
-                if let reviews = vm.reviewsByAsset[asset.id] {
-                    if reviews.isEmpty {
-                        Text("No reviews recorded for this asset.")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(reviews) { r in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Review: \(r.verdict.uppercased()) (\(r.reviewerModel))")
-                                    .font(.caption.bold())
-                                if !r.evidence.isEmpty {
-                                    Text("Evidence: \(r.evidence.joined(separator: "; "))")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
+        HSplitView {
+            ScrollView {
+                if vm.assets.isEmpty {
+                    ContentUnavailableView("Library Empty", systemImage: "photo.on.rectangle", description: Text("Generated images will appear here."))
+                        .padding(40)
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 12)], spacing: 12) {
+                        ForEach(vm.assets) { asset in
+                            let isSelected = vm.selectedAssetID == asset.id
+                            VStack(alignment: .leading, spacing: 6) {
+                                ZStack(alignment: .topTrailing) {
+                                    if let thumb = vm.thumbnails[asset.id] {
+                                        Image(nsImage: thumb)
+                                            .resizable()
+                                            .aspectRatio(1, contentMode: .fill)
+                                            .clipped()
+                                    } else {
+                                        Rectangle()
+                                            .fill(Color.secondary.opacity(0.12))
+                                            .aspectRatio(1, contentMode: .fit)
+                                            .overlay(ProgressView().controlSize(.small))
+                                    }
+                                    if asset.approved {
+                                        Text("APPROVED")
+                                            .font(.caption2.bold())
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 2)
+                                            .background(Color.green.opacity(0.85))
+                                            .foregroundStyle(.white)
+                                            .cornerRadius(4)
+                                            .padding(6)
+                                    }
                                 }
-                                if !r.issues.isEmpty {
-                                    Text("Issues: \(r.issues.joined(separator: "; "))")
-                                        .font(.caption2)
-                                        .foregroundStyle(.orange)
+                                .cornerRadius(6)
+                                .task(id: asset.id) {
+                                    await vm.loadThumbnail(for: asset.id)
+                                }
+
+                                Text(asset.prompt)
+                                    .font(.caption)
+                                    .lineLimit(2)
+                                Text("\(asset.width)×\(asset.height) · seed \(asset.seed)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(8)
+                            .background(isSelected ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.06))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 2)
+                            )
+                            .cornerRadius(8)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                vm.selectedAssetID = asset.id
+                                Task {
+                                    await vm.loadThumbnail(for: asset.id)
+                                    await vm.loadReviews(for: asset.id)
                                 }
                             }
-                            .padding(6)
-                            .background(Color.secondary.opacity(0.08))
-                            .cornerRadius(6)
                         }
                     }
+                    .padding(16)
                 }
             }
-            .padding(.vertical, 4)
+            .frame(minWidth: 380)
+
+            ScrollView {
+                if let asset = vm.assets.first(where: { $0.id == vm.selectedAssetID }) ?? vm.assets.first {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let img = vm.thumbnails[asset.id] {
+                            Image(nsImage: img)
+                                .resizable()
+                                .scaledToFit()
+                                .cornerRadius(8)
+                        }
+                        Text(asset.prompt).font(.callout)
+                        Divider()
+                        Group {
+                            Text("Model: \(asset.modelID) (\(asset.commercialStatus))")
+                            Text("Revision: \(asset.modelRevision.prefix(12))")
+                            Text("Seed: \(asset.seed) · \(asset.width)×\(asset.height)")
+                            Text("SHA-256: \(asset.sha256.prefix(16))…")
+                            Text("Synthetic provenance: \(asset.syntheticLabel ? "Yes" : "No")")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                        HStack {
+                            Button("Export PNG") {
+                                Task { await vm.exportAsset(asset) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            Button("Approve") {
+                                Task { await vm.approveAsset(asset.id, commercialExport: false) }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        HStack {
+                            Button("Commercial Export") {
+                                Task { await vm.approveAsset(asset.id, commercialExport: true) }
+                            }
+                            .disabled(asset.commercialStatus != "allowed")
+                            Spacer()
+                            Button("Delete", role: .destructive) {
+                                Task { await vm.deleteAsset(asset.id) }
+                            }
+                            .buttonStyle(.borderless)
+                        }
+
+                        Divider()
+                        Text("Edit Image (FLUX.2 Klein 4B)").font(.headline)
+                        TextField("Describe change (e.g. warmer sunset light)", text: $editPrompt)
+                        Button("Queue Edit") {
+                            Task {
+                                await vm.editAsset(asset, editPrompt: editPrompt)
+                                editPrompt = ""
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(vm.isGenerating || editPrompt.trimmingCharacters(in: .whitespaces).isEmpty)
+
+                        Divider()
+                        Text("VLM Reviews").font(.headline)
+                        if let reviews = vm.reviewsByAsset[asset.id] {
+                            if reviews.isEmpty {
+                                Text("No reviews recorded yet.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                ForEach(reviews) { r in
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("\(r.verdict.uppercased()) · \(r.reviewerModel)")
+                                            .font(.caption.bold())
+                                        if !r.evidence.isEmpty {
+                                            Text("Evidence: \(r.evidence.joined(separator: "; "))")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        if !r.issues.isEmpty {
+                                            Text("Issues: \(r.issues.joined(separator: "; "))")
+                                                .font(.caption2)
+                                                .foregroundStyle(.orange)
+                                        }
+                                    }
+                                    .padding(8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color.secondary.opacity(0.08))
+                                    .cornerRadius(6)
+                                }
+                            }
+                        } else {
+                            Button("Load Reviews") {
+                                Task { await vm.loadReviews(for: asset.id) }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                    .padding(16)
+                } else {
+                    ContentUnavailableView("No Selection", systemImage: "sidebar.right", description: Text("Select an image from the grid to inspect metadata and reviews."))
+                }
+            }
+            .frame(minWidth: 280, maxWidth: 360)
         }
     }
 

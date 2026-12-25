@@ -28,6 +28,7 @@ from studio.domain.models import (
     Character,
     CommercialStatus,
     GenerationRequest,
+    WorkflowRun,
 )
 from studio.scheduler.runner import AdmissionError, EventHub, Scheduler, free_disk_gb
 from studio.storage.assets import PathSecurityError, safe_resolve
@@ -350,8 +351,15 @@ def create_app(
         repo.delete_workflow_run(run_id)
         return {"deleted": True, "id": run_id}
 
-    @app.post("/workflows/run", dependencies=[Depends(require_auth)])
+    @app.post("/workflows/run", dependencies=[Depends(require_auth)], status_code=202)
     def run_workflow(body: WorkflowRunRequest) -> dict[str, Any]:
+        if body.character_id:
+            chars = {c.id for c in repo.list_characters()}
+            if body.character_id not in chars:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Character '{body.character_id}' not found",
+                )
         with workflow_lock:
             if active_workflow_cancel:
                 raise HTTPException(
@@ -361,17 +369,51 @@ def create_app(
                         "message": "Another workflow is already running. Cancel it or wait for it to finish.",
                     },
                 )
+            run = repo.create_workflow_run(
+                WorkflowRun(
+                    project_id=body.project_id,
+                    character_id=body.character_id,
+                    brief=body.brief,
+                    status="running",
+                    retry_count=0,
+                    max_retries=min(body.max_retries, 2),
+                    plan={},
+                )
+            )
             cancel_evt = threading.Event()
-            active_workflow_cancel["__pending__"] = cancel_evt
-        try:
-            result = workflow_engine.execute(body, cancel_event=cancel_evt)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        finally:
-            with workflow_lock:
-                active_workflow_cancel.pop("__pending__", None)
-        events.publish("workflow_completed", result["workflow_run"])
-        return result
+            active_workflow_cancel[run.id] = cancel_evt
+
+        events.publish("workflow_updated", run.model_dump(mode="json"))
+
+        def _worker() -> None:
+            try:
+                result = workflow_engine.execute(
+                    body,
+                    cancel_event=cancel_evt,
+                    existing_run=run,
+                    on_event=events.publish,
+                )
+                events.publish("workflow_completed", result["workflow_run"])
+            except Exception as exc:
+                failed = repo.update_workflow_run(
+                    run.id, status="failed", retry_count=run.retry_count
+                )
+                events.publish(
+                    "workflow_failed",
+                    {
+                        "id": run.id,
+                        "status": failed.status if failed else "failed",
+                        "error": str(exc),
+                    },
+                )
+            finally:
+                with workflow_lock:
+                    active_workflow_cancel.pop(run.id, None)
+
+        threading.Thread(
+            target=_worker, name=f"workflow-{run.id[:8]}", daemon=True
+        ).start()
+        return {"workflow_run": run.model_dump(mode="json"), "started": True}
 
     @app.get("/events", dependencies=[Depends(require_auth)])
     async def event_stream(request: Request) -> StreamingResponse:
