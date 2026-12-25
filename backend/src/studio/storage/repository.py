@@ -25,6 +25,7 @@ from studio.domain.models import (
 )
 from studio.storage.agents_store import AgentStore
 from studio.storage.db import connect, migrate
+from studio.storage.graphs_store import GraphStore
 from studio.storage.projects_store import ProjectStore
 
 
@@ -131,6 +132,7 @@ class Repository:
         self.seed_default_models()
         self.agents = AgentStore(self.conn, self._lock)
         self.projects = ProjectStore(self.conn, self._lock)
+        self.graphs = GraphStore(self.conn, self._lock)
 
     def close(self) -> None:
         with self._lock:
@@ -372,7 +374,15 @@ class Repository:
                 """,
                 (now,),
             )
-            return cur_jobs.rowcount + cur_wf.rowcount
+            cur_gr = self.conn.execute(
+                """
+                UPDATE graph_runs
+                SET status = 'interrupted', finished_at = ?
+                WHERE status = 'running'
+                """,
+                (now,),
+            )
+            return cur_jobs.rowcount + cur_wf.rowcount + cur_gr.rowcount
 
     def update_model_integrity(
         self,

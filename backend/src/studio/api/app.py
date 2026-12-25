@@ -44,6 +44,16 @@ from studio.storage.assets import PathSecurityError, safe_resolve
 from studio.storage.downloads import DownloadAdmissionError, ModelDownloadManager
 from studio.storage.repository import Repository
 from studio.workflows.engine import WorkflowEngine, WorkflowRunRequest
+from studio.workflows.graph_executor import GraphExecutor
+from studio.workflows.graph_schema import (
+    NODE_CATALOG,
+    GraphNodeExecutionStatus,
+    GraphNodeState,
+    GraphPayload,
+    GraphRunRecord,
+    GraphWorkflow,
+    validate_graph,
+)
 
 logger = logging.getLogger("studio.api")
 
@@ -130,6 +140,20 @@ class AssignRequest(BaseModel):
     target_id: str
 
 
+class CreateGraphRequest(BaseModel):
+    name: str
+    description: str = ""
+    project_id: str | None = None
+    graph: GraphPayload = GraphPayload()
+
+
+class UpdateGraphRequest(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    project_id: str | None = None
+    graph: GraphPayload | None = None
+
+
 def _memory_free_pct() -> int | None:
     try:
         proc = subprocess.run(
@@ -191,9 +215,19 @@ def create_app(
     )
     workflow_lock = threading.Lock()
     active_workflow_cancel: dict[str, threading.Event] = {}
+    graph_run_lock = threading.Lock()
+    active_graph_cancel: dict[str, threading.Event] = {}
     adapter_registry = build_default_adapter_registry()
     agent_runtime = AgentRuntimeService(repo, scheduler)
     app_agent_runtime = agent_runtime
+    graph_executor = GraphExecutor(
+        repo,
+        scheduler,
+        agent_runtime,
+        planner=chosen_planner,
+        reviewer=chosen_reviewer,
+        on_event=events.publish,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -812,6 +846,165 @@ def create_app(
         if not repo.projects.delete_workflow_definition(wf_id):
             raise HTTPException(status_code=404, detail="Workflow definition not found")
         return {"deleted": True, "id": wf_id}
+
+    # ---- Phase 5 Visual Workflow Studio (Graph DAGs & Runs) ----
+    @app.get("/graph-catalog", dependencies=[Depends(require_auth)])
+    def get_graph_catalog() -> dict[str, Any]:
+        return {"nodes": [n.model_dump(mode="json") for n in NODE_CATALOG]}
+
+    @app.get("/graphs", dependencies=[Depends(require_auth)])
+    def list_graphs(project_id: str | None = None) -> list[dict[str, Any]]:
+        return [g.model_dump(mode="json") for g in repo.graphs.list_workflows(project_id=project_id)]
+
+    @app.post("/graphs", dependencies=[Depends(require_auth)], status_code=201)
+    def create_graph(body: CreateGraphRequest) -> dict[str, Any]:
+        wf = repo.graphs.create_workflow(
+            GraphWorkflow(
+                name=body.name,
+                description=body.description,
+                project_id=body.project_id,
+                graph=body.graph,
+            )
+        )
+        return wf.model_dump(mode="json")
+
+    @app.get("/graphs/{graph_id}", dependencies=[Depends(require_auth)])
+    def get_graph(graph_id: str) -> dict[str, Any]:
+        wf = repo.graphs.get_workflow(graph_id)
+        if not wf:
+            raise HTTPException(status_code=404, detail="Graph workflow not found")
+        return wf.model_dump(mode="json")
+
+    @app.put("/graphs/{graph_id}", dependencies=[Depends(require_auth)])
+    def update_graph(graph_id: str, body: UpdateGraphRequest) -> dict[str, Any]:
+        try:
+            updated = repo.graphs.update_workflow(
+                graph_id,
+                name=body.name,
+                description=body.description,
+                project_id=body.project_id,
+                graph=body.graph,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if not updated:
+            raise HTTPException(status_code=404, detail="Graph workflow not found")
+        return updated.model_dump(mode="json")
+
+    @app.delete("/graphs/{graph_id}", dependencies=[Depends(require_auth)])
+    def delete_graph(graph_id: str) -> dict[str, Any]:
+        if not repo.graphs.delete_workflow(graph_id):
+            raise HTTPException(status_code=404, detail="Graph workflow not found or is a protected template")
+        return {"deleted": True, "id": graph_id}
+
+    @app.post("/graphs/{graph_id}/validate", dependencies=[Depends(require_auth)])
+    def validate_graph_endpoint(graph_id: str) -> dict[str, Any]:
+        wf = repo.graphs.get_workflow(graph_id)
+        if not wf:
+            raise HTTPException(status_code=404, detail="Graph workflow not found")
+        res = validate_graph(
+            wf.graph,
+            available_models={m.id for m in repo.list_models()},
+            available_agents={a.id for a in repo.agents.list_agents()},
+        )
+        return res.model_dump(mode="json")
+
+    @app.post("/graphs/{graph_id}/publish", dependencies=[Depends(require_auth)])
+    def publish_graph(graph_id: str) -> dict[str, Any]:
+        wf = repo.graphs.get_workflow(graph_id)
+        if not wf:
+            raise HTTPException(status_code=404, detail="Graph workflow not found")
+        res = validate_graph(
+            wf.graph,
+            available_models={m.id for m in repo.list_models()},
+            available_agents={a.id for a in repo.agents.list_agents()},
+        )
+        if not res.valid:
+            raise HTTPException(status_code=400, detail={"code": "INVALID_GRAPH", "errors": res.errors})
+        pub = repo.graphs.publish_workflow(graph_id)
+        assert pub is not None
+        return pub.model_dump(mode="json")
+
+    @app.post("/graphs/{graph_id}/duplicate", dependencies=[Depends(require_auth)], status_code=201)
+    def duplicate_graph(graph_id: str) -> dict[str, Any]:
+        cloned = repo.graphs.duplicate_workflow(graph_id)
+        if not cloned:
+            raise HTTPException(status_code=404, detail="Graph workflow not found")
+        return cloned.model_dump(mode="json")
+
+    @app.post("/graphs/{graph_id}/run", dependencies=[Depends(require_auth)], status_code=202)
+    def run_graph(graph_id: str) -> dict[str, Any]:
+        wf = repo.graphs.get_workflow(graph_id)
+        if not wf:
+            raise HTTPException(status_code=404, detail="Graph workflow not found")
+        res = validate_graph(
+            wf.graph,
+            available_models={m.id for m in repo.list_models()},
+            available_agents={a.id for a in repo.agents.list_agents()},
+        )
+        if not res.valid:
+            raise HTTPException(status_code=400, detail={"code": "INVALID_GRAPH", "errors": res.errors})
+
+        with graph_run_lock:
+            if active_graph_cancel:
+                raise HTTPException(
+                    status_code=409,
+                    detail={"code": "GRAPH_BUSY", "message": "Another graph workflow is currently running."},
+                )
+            run = repo.graphs.create_run(
+                GraphRunRecord(
+                    graph_id=wf.id,
+                    graph_version=wf.version,
+                    status="running",
+                    node_states={
+                        n.id: GraphNodeState(node_id=n.id, status=GraphNodeExecutionStatus.QUEUED)
+                        for n in wf.graph.nodes
+                    },
+                )
+            )
+            cancel_evt = threading.Event()
+            active_graph_cancel[run.id] = cancel_evt
+
+        def _worker() -> None:
+            try:
+                finished = graph_executor.execute(wf, existing_run=run, cancel_event=cancel_evt)
+                events.publish("graph_run_completed", finished.model_dump(mode="json"))
+            except Exception as exc:
+                run.status = "failed"
+                run.error_message = str(exc)
+                repo.graphs.update_run(run)
+                events.publish("graph_run_completed", run.model_dump(mode="json"))
+            finally:
+                with graph_run_lock:
+                    active_graph_cancel.pop(run.id, None)
+
+        threading.Thread(target=_worker, name=f"graph-{run.id[:8]}", daemon=True).start()
+        return run.model_dump(mode="json")
+
+    @app.get("/graph-runs", dependencies=[Depends(require_auth)])
+    def list_graph_runs(graph_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        bounded = max(1, min(limit, 200))
+        return [r.model_dump(mode="json") for r in repo.graphs.list_runs(graph_id=graph_id, limit=bounded)]
+
+    @app.get("/graph-runs/{run_id}", dependencies=[Depends(require_auth)])
+    def get_graph_run(run_id: str) -> dict[str, Any]:
+        r = repo.graphs.get_run(run_id)
+        if not r:
+            raise HTTPException(status_code=404, detail="Graph run not found")
+        return r.model_dump(mode="json")
+
+    @app.post("/graph-runs/{run_id}/cancel", dependencies=[Depends(require_auth)])
+    def cancel_graph_run(run_id: str) -> dict[str, Any]:
+        r = repo.graphs.get_run(run_id)
+        if not r:
+            raise HTTPException(status_code=404, detail="Graph run not found")
+        with graph_run_lock:
+            evt = active_graph_cancel.get(run_id)
+            if evt is not None:
+                evt.set()
+        r.status = "cancelled"
+        updated = repo.graphs.update_run(r)
+        return updated.model_dump(mode="json")
 
     @app.get("/events", dependencies=[Depends(require_auth)])
     async def event_stream(request: Request) -> StreamingResponse:
