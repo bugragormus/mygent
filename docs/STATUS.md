@@ -88,8 +88,13 @@ Aktif milestone: **Phase 3 / M3.3 — Intelligent Quality & Revision Engine** (M
 - [x] **PASS** — CRUD API: `GET/POST/PUT/DELETE /agents`, `GET/POST /agents/{id}/memory`, `GET /agents/{id}/executions`.
 - [x] **PASS** — `uv run pytest -v`: **`29 passed, 1 skipped, 0 failed in 3.38s`**.
 
-### Phase 3 / M3.3–M3.7
-- M3.3 — Intelligent Quality & Revision Engine: **NOT RUN**
+### Phase 3 / M3.3 — Intelligent Quality & Revision Engine
+- [x] **PASS** — Gerçek LLM tabanlı `MlxLmPlanner.revise_prompt()` (cancellable `mlx_lm.generate` + global resource lock).
+- [x] **PASS** — Genişletilmiş VLM değerlendirme: `prompt_adherence`, `composition`, `artifacts`, `character_consistency`, `ugc_realism` (`subjective_assessment`), ölçülen metriklerden (`MeasuredMetrics`) kesin ayrılmış, sahte skor yok (`scores: null`).
+- [x] **PASS** — `MlxVlmReviewer` karakter referans görsel yollarını (`reference_image_paths`) kabul ediyor.
+- [x] **PASS** — `uv run pytest -v`: **`31 passed, 1 skipped, 0 failed in 3.36s`**.
+
+### Phase 3 / M3.4–M3.7
 - M3.4 — Character Engine 2.0: **NOT RUN**
 - M3.5 — Project Management & Workflow Foundation: **NOT RUN**
 - M3.6 — Native App Infrastructure: **NOT RUN**

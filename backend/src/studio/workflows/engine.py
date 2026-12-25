@@ -238,7 +238,14 @@ class WorkflowEngine:
 
                 if review.verdict == ReviewVerdict.RETRY and attempt < run.max_retries:
                     total_retries += 1
-                    prompt = self.planner.revise_prompt(shot, review, attempt + 1)
+                    rev_kwargs: dict[str, Any] = {}
+                    if _supports_kwarg(self.planner.revise_prompt, "cancel_event"):
+                        rev_kwargs["cancel_event"] = cancel_event
+                    try:
+                        prompt = self.planner.revise_prompt(shot, review, attempt + 1, **rev_kwargs)
+                    except AdapterCancelledError:
+                        final_status = "cancelled"
+                        break
                     continue
                 break
 

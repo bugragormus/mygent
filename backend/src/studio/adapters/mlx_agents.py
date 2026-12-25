@@ -205,8 +205,66 @@ class MlxLmPlanner:
             constraints=constraints,
         )
 
-    def revise_prompt(self, shot: ShotSpec, review: Review, attempt: int) -> str:
-        return self._fallback.revise_prompt(shot, review, attempt)
+    def revise_prompt(
+        self,
+        shot: ShotSpec,
+        review: Review,
+        attempt: int,
+        *,
+        cancel_event: threading.Event | None = None,
+        system_prompt: str | None = None,
+    ) -> str:
+        issues = "; ".join(review.issues[:4]) if review.issues else "none reported"
+        suggestions = "; ".join(review.suggested_changes[:4]) if review.suggested_changes else "improve lighting, composition, and clarity"
+        sys_prefix = (
+            system_prompt.strip()
+            if system_prompt
+            else (
+                "You are a prompt revision specialist for commercial photography. "
+                "Return ONLY one concise improved image generation prompt addressing every QA issue."
+            )
+        )
+        user_prompt = (
+            f"{sys_prefix}\n\n"
+            f"Original prompt: {shot.prompt}\n"
+            f"QA issues found: {issues}\n"
+            f"Suggested changes: {suggestions}\n"
+            f"Revision attempt: {attempt}\n"
+            "Return ONLY the revised prompt text with no quotes or markdown."
+        )
+        model_ref = _resolve_pinned_model(self.model, self.revision)
+        cmd = [
+            self._resolve_bin(),
+            "--model",
+            model_ref,
+            "--chat-template-config",
+            '{"enable_thinking": false}',
+            "--max-tokens",
+            "250",
+            "--temp",
+            "0.25",
+            "--prompt",
+            user_prompt,
+        ]
+        if self._acquire_slot is not None:
+            with self._acquire_slot(cancel_event):  # type: ignore[attr-defined]
+                stdout, _ = run_cancellable_cli(
+                    cmd, timeout_s=self.timeout_s, cancel_event=cancel_event
+                )
+        else:
+            stdout, _ = run_cancellable_cli(
+                cmd, timeout_s=self.timeout_s, cancel_event=cancel_event
+            )
+        # Extract generated text between mlx_lm "==========" delimiters if present.
+        cleaned = stdout
+        if "==========" in cleaned:
+            parts = cleaned.split("==========")
+            if len(parts) >= 2:
+                cleaned = parts[1]
+        revised = cleaned.strip().strip('"').strip()
+        if not revised:
+            raise ValueError("LLM prompt revision returned empty text")
+        return revised
 
 
 class MlxVlmReviewer:
@@ -246,19 +304,33 @@ class MlxVlmReviewer:
         asset: Asset,
         *,
         character: Character | None = None,
+        reference_image_paths: list[Path] | None = None,
         cancel_event: threading.Event | None = None,
     ) -> Review:
         from studio.storage.assets import safe_resolve
 
         image_path = safe_resolve(self.assets_dir, asset.relative_path)
+        image_args: list[str] = [str(image_path)]
+        ref_note = ""
+        if reference_image_paths:
+            for ref in reference_image_paths[:2]:
+                if ref.exists():
+                    image_args.append(str(ref))
+            if len(image_args) > 1:
+                ref_note = (
+                    " Additional images attached are authorized fictional character reference images. "
+                    "Compare visual identity consistency (hair, face style, outfit, palette) without biometric identification."
+                )
+
         char_clause = ""
         if character is not None:
             char_clause = f' Expected synthetic character appearance: "{character.appearance}", style: "{character.style}".'
         prompt = (
-            f'You are a photo QA reviewer. The brief was: "{brief}". '
-            f'Shot goal: "{shot.title}" ({shot.composition}, {shot.lighting}).{char_clause} '
+            f'You are a strict photo QA reviewer. Brief: "{brief}". '
+            f'Shot goal: "{shot.title}" ({shot.composition}, {shot.lighting}).{char_clause}{ref_note} '
             'Return ONLY a JSON object with keys: verdict ("pass" or "retry" or "manual"), '
-            "issues (list of strings), evidence (list of strings), suggested_changes (list of strings)."
+            "issues (list of strings), evidence (list of strings), suggested_changes (list of strings), "
+            "subjective_assessment (object with keys: prompt_adherence, composition, artifacts, character_consistency, ugc_realism)."
         )
         model_ref = _resolve_pinned_model(self.model, self.revision)
         cmd = [
@@ -266,9 +338,9 @@ class MlxVlmReviewer:
             "--model",
             model_ref,
             "--image",
-            str(image_path),
+            *image_args,
             "--max-tokens",
-            "350",
+            "450",
             "--temperature",
             "0.1",
             "--prompt",
@@ -286,12 +358,18 @@ class MlxVlmReviewer:
 
         data = json.loads(_extract_json_block(stdout))
         verdict = ReviewVerdict(str(data.get("verdict", "manual")).lower())
+        evidence = [str(x) for x in data.get("evidence", [])]
+        subj = data.get("subjective_assessment")
+        if isinstance(subj, dict):
+            for k in ("prompt_adherence", "composition", "artifacts", "character_consistency", "ugc_realism"):
+                if k in subj and subj[k]:
+                    evidence.append(f"[subjective:{k}] {subj[k]}")
         return Review(
             asset_id=asset.id,
             verdict=verdict,
             issues=[str(x) for x in data.get("issues", [])],
-            evidence=[str(x) for x in data.get("evidence", [])],
+            evidence=evidence,
             suggested_changes=[str(x) for x in data.get("suggested_changes", [])],
-            scores=None,
+            scores=None,  # Measured metrics remain strictly separate from subjective assessments.
             reviewer_model=self.model,
         )
