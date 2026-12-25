@@ -1,7 +1,7 @@
 # Status — Local AI Creator Studio
 
 Son güncelleme: 2026-12-25  
-Aktif milestone: **Phase 3 / M3.1 — Model Hub 2.0** (tamamlandı; M3.2 ve/veya büyük model indirme onayı bekleniyor)
+Aktif milestone: **Phase 3 / M3.3 — Intelligent Quality & Revision Engine** (M3.2 tamamlandı & push edildi)
 
 ## Cihaz ve Ortam Özeti
 | Bileşen | Değer | Durum |
@@ -82,8 +82,13 @@ Aktif milestone: **Phase 3 / M3.1 — Model Hub 2.0** (tamamlandı; M3.2 ve/veya
 - [x] **PASS** — `uv run pytest -v`: **`26 passed, 1 skipped, 0 failed in 3.40s`** (önbellekteki `qwen3-4b-4bit` SHA-256 doğrulaması dahil).
 - [ ] **NOT RUN** — Yeni büyük model indirmeleri (kullanıcı onayı bekleniyor).
 
-### Phase 3 / M3.2–M3.7
-- M3.2 — Agent Studio: **NOT RUN**
+### Phase 3 / M3.2 — Agent Studio
+- [x] **PASS** — SQLite migration v3 (`agents`, `agent_memory`, `agent_executions`) + 8 varsayılan agent template.
+- [x] **PASS** — Gerçek çalıştırılabilir `AgentRuntimeService` (permission allowlist, project-scoped memory injection, global scheduler lock, execution logging).
+- [x] **PASS** — CRUD API: `GET/POST/PUT/DELETE /agents`, `GET/POST /agents/{id}/memory`, `GET /agents/{id}/executions`.
+- [x] **PASS** — `uv run pytest -v`: **`29 passed, 1 skipped, 0 failed in 3.38s`**.
+
+### Phase 3 / M3.3–M3.7
 - M3.3 — Intelligent Quality & Revision Engine: **NOT RUN**
 - M3.4 — Character Engine 2.0: **NOT RUN**
 - M3.5 — Project Management & Workflow Foundation: **NOT RUN**

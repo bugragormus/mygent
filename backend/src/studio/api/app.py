@@ -25,9 +25,12 @@ from studio.adapters.mock import MockAdapter
 from studio.adapters.routing import resolve_cached_snapshot
 from studio.adapters.sdk import ADAPTER_SDK_VERSION, build_default_adapter_registry
 from studio.agents.roles import PlannerProtocol, ReviewerProtocol
+from studio.agents.runtime import AgentRuntimeService
 from studio.hub.discovery import search_huggingface_models
 from studio.config import Settings
 from studio.domain.models import (
+    AgentMemoryEntry,
+    AgentProfile,
     Approval,
     Character,
     CommercialStatus,
@@ -59,6 +62,42 @@ class CreateCharacterRequest(BaseModel):
 
 class ModelDownloadRequest(BaseModel):
     model_id: str
+
+
+class CreateAgentRequest(BaseModel):
+    name: str
+    description: str = ""
+    role: str
+    system_prompt: str = ""
+    model_id: str = "qwen3-4b-4bit"
+    runtime: str = "mlx-lm"
+    allowed_tools: list[str] = []
+    capabilities: list[str] = []
+    params: dict[str, Any] = {}
+    max_retries: int = 2
+    execution_budget_s: int = 120
+    enabled: bool = True
+
+
+class UpdateAgentRequest(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    role: str | None = None
+    system_prompt: str | None = None
+    model_id: str | None = None
+    runtime: str | None = None
+    allowed_tools: list[str] | None = None
+    capabilities: list[str] | None = None
+    params: dict[str, Any] | None = None
+    max_retries: int | None = None
+    execution_budget_s: int | None = None
+    enabled: bool | None = None
+
+
+class MemoryUpsertRequest(BaseModel):
+    key: str
+    value: str
+    project_id: str | None = None
 
 
 def _memory_free_pct() -> int | None:
@@ -123,6 +162,8 @@ def create_app(
     workflow_lock = threading.Lock()
     active_workflow_cancel: dict[str, threading.Event] = {}
     adapter_registry = build_default_adapter_registry()
+    agent_runtime = AgentRuntimeService(repo, scheduler)
+    app_agent_runtime = agent_runtime
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -143,6 +184,7 @@ def create_app(
     app.state.events = events
     app.state.scheduler = scheduler
     app.state.adapter = chosen_adapter
+    app.state.agent_runtime = app_agent_runtime
 
     app.add_middleware(
         CORSMiddleware,
@@ -438,6 +480,64 @@ def create_app(
             )
         )
         return char.model_dump(mode="json")
+
+    # ---- M3.2 Agent Studio CRUD, memory & execution history ----
+    @app.get("/agents", dependencies=[Depends(require_auth)])
+    def list_agents() -> list[dict[str, Any]]:
+        return [a.model_dump(mode="json") for a in repo.agents.list_agents()]
+
+    @app.get("/agents/{agent_id}", dependencies=[Depends(require_auth)])
+    def get_agent(agent_id: str) -> dict[str, Any]:
+        agent = repo.agents.get_agent(agent_id)
+        if not agent:
+            raise HTTPException(status_code=404, detail="Agent not found")
+        return agent.model_dump(mode="json")
+
+    @app.post("/agents", dependencies=[Depends(require_auth)], status_code=201)
+    def create_agent(body: CreateAgentRequest) -> dict[str, Any]:
+        if repo.get_model(body.model_id) is None:
+            raise HTTPException(status_code=400, detail=f"Model '{body.model_id}' not in registry")
+        agent = repo.agents.create_agent(
+            AgentProfile(**body.model_dump(), is_template=False)
+        )
+        return agent.model_dump(mode="json")
+
+    @app.put("/agents/{agent_id}", dependencies=[Depends(require_auth)])
+    def update_agent(agent_id: str, body: UpdateAgentRequest) -> dict[str, Any]:
+        if body.model_id is not None and repo.get_model(body.model_id) is None:
+            raise HTTPException(status_code=400, detail=f"Model '{body.model_id}' not in registry")
+        updated = repo.agents.update_agent(agent_id, body.model_dump(exclude_none=True))
+        if not updated:
+            raise HTTPException(status_code=404, detail="Agent not found")
+        return updated.model_dump(mode="json")
+
+    @app.delete("/agents/{agent_id}", dependencies=[Depends(require_auth)])
+    def delete_agent(agent_id: str) -> dict[str, Any]:
+        if not repo.agents.delete_agent(agent_id):
+            raise HTTPException(status_code=404, detail="Agent not found")
+        return {"deleted": True, "id": agent_id}
+
+    @app.get("/agents/{agent_id}/memory", dependencies=[Depends(require_auth)])
+    def list_agent_memory(agent_id: str, project_id: str | None = None) -> list[dict[str, Any]]:
+        if not repo.agents.get_agent(agent_id):
+            raise HTTPException(status_code=404, detail="Agent not found")
+        return [m.model_dump(mode="json") for m in repo.agents.list_memory(agent_id, project_id=project_id)]
+
+    @app.post("/agents/{agent_id}/memory", dependencies=[Depends(require_auth)], status_code=201)
+    def upsert_agent_memory(agent_id: str, body: MemoryUpsertRequest) -> dict[str, Any]:
+        if not repo.agents.get_agent(agent_id):
+            raise HTTPException(status_code=404, detail="Agent not found")
+        entry = repo.agents.upsert_memory(
+            AgentMemoryEntry(agent_id=agent_id, project_id=body.project_id, key=body.key, value=body.value)
+        )
+        return entry.model_dump(mode="json")
+
+    @app.get("/agents/{agent_id}/executions", dependencies=[Depends(require_auth)])
+    def list_agent_executions(agent_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        if not repo.agents.get_agent(agent_id):
+            raise HTTPException(status_code=404, detail="Agent not found")
+        bounded = max(1, min(limit, 200))
+        return [e.model_dump(mode="json") for e in repo.agents.list_executions(agent_id, limit=bounded)]
 
     @app.get("/assets/{asset_id}/reviews", dependencies=[Depends(require_auth)])
     def list_asset_reviews(asset_id: str) -> list[dict[str, Any]]:

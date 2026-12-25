@@ -167,6 +167,60 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_model_downloads_model ON model_downloads(model_id, created_at);
         """,
     ),
+    (
+        3,
+        """
+        CREATE TABLE IF NOT EXISTS agents (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            role TEXT NOT NULL,
+            system_prompt TEXT NOT NULL DEFAULT '',
+            model_id TEXT NOT NULL,
+            runtime TEXT NOT NULL,
+            allowed_tools TEXT NOT NULL DEFAULT '[]',
+            capabilities TEXT NOT NULL DEFAULT '[]',
+            input_schema TEXT NOT NULL DEFAULT '{}',
+            output_schema TEXT NOT NULL DEFAULT '{}',
+            params TEXT NOT NULL DEFAULT '{}',
+            max_retries INTEGER NOT NULL DEFAULT 2,
+            execution_budget_s INTEGER NOT NULL DEFAULT 120,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            is_template INTEGER NOT NULL DEFAULT 0,
+            schema_version INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS agent_memory (
+            id TEXT PRIMARY KEY,
+            agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            key TEXT NOT NULL,
+            value TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_agent_memory_lookup ON agent_memory(agent_id, project_id);
+
+        CREATE TABLE IF NOT EXISTS agent_executions (
+            id TEXT PRIMARY KEY,
+            agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            workflow_run_id TEXT REFERENCES workflow_runs(id) ON DELETE SET NULL,
+            job_id TEXT REFERENCES jobs(id) ON DELETE SET NULL,
+            status TEXT NOT NULL,
+            input_payload TEXT NOT NULL DEFAULT '{}',
+            output_payload TEXT NOT NULL DEFAULT '{}',
+            error_message TEXT,
+            elapsed_ms INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_agent_executions_agent ON agent_executions(agent_id, created_at);
+        """,
+    ),
 ]
 
 

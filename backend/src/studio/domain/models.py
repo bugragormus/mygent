@@ -238,3 +238,49 @@ class AgentConfig(BaseModel):
     enabled: bool = True
     schema_version: int = SCHEMA_VERSION
     updated_at: datetime = Field(default_factory=utc_now)
+
+
+class AgentProfile(BaseModel):
+    id: str = Field(default_factory=new_id)
+    name: str = Field(min_length=1, max_length=120)
+    description: str = ""
+    role: str = Field(min_length=1, max_length=80)
+    system_prompt: str = ""
+    model_id: str = "qwen3-4b-4bit"
+    runtime: str = "mlx-lm"
+    allowed_tools: list[str] = Field(default_factory=list)
+    capabilities: list[str] = Field(default_factory=list)
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    output_schema: dict[str, Any] = Field(default_factory=dict)
+    params: dict[str, Any] = Field(default_factory=dict)
+    max_retries: int = Field(default=2, ge=0, le=5)
+    execution_budget_s: int = Field(default=120, ge=10, le=600)
+    enabled: bool = True
+    is_template: bool = False
+    schema_version: int = SCHEMA_VERSION
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
+
+
+class AgentMemoryEntry(BaseModel):
+    id: str = Field(default_factory=new_id)
+    agent_id: str
+    project_id: str | None = None
+    key: str = Field(min_length=1, max_length=120)
+    value: str
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
+
+
+class AgentExecutionLog(BaseModel):
+    id: str = Field(default_factory=new_id)
+    agent_id: str
+    project_id: str | None = None
+    workflow_run_id: str | None = None
+    job_id: str | None = None
+    status: str  # succeeded | failed | cancelled | rejected
+    input_payload: dict[str, Any] = Field(default_factory=dict)
+    output_payload: dict[str, Any] = Field(default_factory=dict)
+    error_message: str | None = None
+    elapsed_ms: int = 0
+    created_at: datetime = Field(default_factory=utc_now)

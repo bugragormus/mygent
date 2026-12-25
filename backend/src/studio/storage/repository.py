@@ -23,6 +23,7 @@ from studio.domain.models import (
     ValidationStatus,
     WorkflowRun,
 )
+from studio.storage.agents_store import AgentStore
 from studio.storage.db import connect, migrate
 
 
@@ -127,6 +128,7 @@ class Repository:
         self.conn = connect(db_path)
         self.schema_version = migrate(self.conn)
         self.seed_default_models()
+        self.agents = AgentStore(self.conn, self._lock)
 
     def close(self) -> None:
         with self._lock:
