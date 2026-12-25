@@ -155,6 +155,15 @@ class UpdateCharacterRequest(BaseModel):
     change_note: str = "profile updated"
 
 
+class ImportAssetRequest(BaseModel):
+    file_path: str
+    project_id: str | None = None
+    character_id: str | None = None
+    attach_as_reference: bool = False
+    label: str = ""
+    notes: str = ""
+
+
 class AddCharacterReferenceRequest(BaseModel):
     asset_id: str
 
@@ -591,8 +600,101 @@ def create_app(
             raise HTTPException(status_code=404, detail="Asset not found")
         return asset.model_dump(mode="json")
 
+    @app.post("/assets/import", dependencies=[Depends(require_auth)], status_code=201)
+    def import_local_asset(body: ImportAssetRequest) -> dict[str, Any]:
+        from studio.storage.importer import (
+            AssetImportError,
+            build_import_params,
+            validate_and_copy_import,
+        )
+
+        if body.project_id and not repo.projects.get_project(body.project_id):
+            raise HTTPException(status_code=404, detail="Project not found")
+        if body.character_id and not repo.get_character(body.character_id):
+            raise HTTPException(status_code=404, detail="Character not found")
+
+        from studio.domain.models import Asset, new_id
+        asset_id = new_id()
+        try:
+            media, rel_path, digest, byte_size, original_name = validate_and_copy_import(
+                body.file_path,
+                assets_dir=cfg.assets_dir,
+                asset_id=asset_id,
+            )
+        except AssetImportError as exc:
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail={"code": exc.code, "message": exc.message},
+            ) from exc
+
+        if body.attach_as_reference and body.character_id and media.media_type != "image":
+            # Clean up copied file if caller tried to attach non-image as character reference
+            try:
+                safe_resolve(cfg.assets_dir, rel_path).unlink(missing_ok=True)
+            except Exception:
+                pass
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "INVALID_REFERENCE_MEDIA",
+                    "message": "Only PNG, JPEG, or WebP images can be attached as character references.",
+                },
+            )
+
+        display_label = body.label.strip() or original_name
+        asset = Asset(
+            id=asset_id,
+            project_id=body.project_id,
+            character_id=body.character_id,
+            job_id=None,
+            parent_ids=[],
+            relative_path=rel_path,
+            sha256=digest,
+            byte_size=byte_size,
+            width=media.width,
+            height=media.height,
+            prompt=display_label,
+            negative_prompt=None,
+            seed=0,
+            model_id="local-import",
+            model_revision="v1",
+            params=build_import_params(
+                media=media,
+                original_filename=original_name,
+                notes=body.notes,
+            ),
+            synthetic_label=False,
+            commercial_status=CommercialStatus.RESTRICTED,
+            approved=False,
+        )
+        repo.create_asset(asset)
+
+        character_payload: dict[str, Any] | None = None
+        if body.attach_as_reference and body.character_id:
+            char = repo.get_character(body.character_id)
+            if char is not None:
+                refs = list(char.reference_asset_ids)
+                if asset.id not in refs:
+                    refs.append(asset.id)
+                updated_char = repo.update_character(
+                    body.character_id,
+                    {"reference_asset_ids": refs},
+                    change_note=f"imported reference {original_name}",
+                )
+                if updated_char is not None:
+                    character_payload = updated_char.model_dump(mode="json")
+
+        return {
+            "asset": asset.model_dump(mode="json"),
+            "media_type": media.media_type,
+            "mime_type": media.mime_type,
+            "character": character_payload,
+        }
+
     @app.get("/assets/{asset_id}/file", dependencies=[Depends(require_auth)])
     def get_asset_file(asset_id: str) -> FileResponse:
+        from studio.storage.importer import mime_for_path
+
         asset = repo.get_asset(asset_id)
         if not asset:
             raise HTTPException(status_code=404, detail="Asset not found")
@@ -602,10 +704,11 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if not path.exists():
             raise HTTPException(status_code=404, detail="Asset file missing on disk")
+        ext = path.suffix.lower() or ".png"
         return FileResponse(
             path,
-            media_type="image/png",
-            filename=f"{asset.id}.png",
+            media_type=mime_for_path(asset.relative_path),
+            filename=f"{asset.id}{ext}",
             headers={
                 "X-Commercial-Status": asset.commercial_status.value,
                 "X-Synthetic-Label": "true" if asset.synthetic_label else "false",
@@ -617,6 +720,8 @@ def create_app(
         asset_id: str,
         mode: Literal["internal", "commercial"] = Query(default="internal"),
     ) -> FileResponse:
+        from studio.storage.importer import mime_for_path
+
         asset = repo.get_asset(asset_id)
         if not asset:
             raise HTTPException(status_code=404, detail="Asset not found")
@@ -637,10 +742,11 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if not path.exists():
             raise HTTPException(status_code=404, detail="Asset file missing on disk")
+        ext = path.suffix.lower() or ".png"
         return FileResponse(
             path,
-            media_type="image/png",
-            filename=f"{asset.id}_{mode}.png",
+            media_type=mime_for_path(asset.relative_path),
+            filename=f"{asset.id}_{mode}{ext}",
             headers={
                 "X-Export-Mode": mode,
                 "X-Commercial-Status": asset.commercial_status.value,

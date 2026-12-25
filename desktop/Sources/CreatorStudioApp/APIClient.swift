@@ -157,6 +157,43 @@ public actor APIClient {
         try await requestDelete(path: "/characters/\(id)")
     }
 
+    public struct ImportAssetResponse: Codable, Sendable {
+        public let asset: AssetRecord
+        public let media_type: String
+        public let mime_type: String
+        public let character: CharacterRecord?
+    }
+
+    public func importLocalAsset(
+        filePath: String,
+        projectID: String? = nil,
+        characterID: String? = nil,
+        attachAsReference: Bool = false,
+        label: String = "",
+        notes: String = ""
+    ) async throws -> ImportAssetResponse {
+        struct Payload: Codable {
+            let file_path: String
+            let project_id: String?
+            let character_id: String?
+            let attach_as_reference: Bool
+            let label: String
+            let notes: String
+        }
+        return try await request(
+            "POST",
+            path: "/assets/import",
+            body: Payload(
+                file_path: filePath,
+                project_id: projectID,
+                character_id: characterID,
+                attach_as_reference: attachAsReference,
+                label: label,
+                notes: notes
+            )
+        )
+    }
+
     public func addCharacterReference(characterID: String, assetID: String) async throws -> CharacterRecord {
         struct Payload: Codable { let asset_id: String }
         return try await request("POST", path: "/characters/\(characterID)/references", body: Payload(asset_id: assetID))

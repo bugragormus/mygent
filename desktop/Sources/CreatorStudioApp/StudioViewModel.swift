@@ -541,6 +541,58 @@ public final class StudioViewModel: ObservableObject {
         } catch { errorMessage = error.localizedDescription }
     }
 
+    public func importLocalAssets(
+        urls: [URL],
+        projectID: String? = nil,
+        characterID: String? = nil,
+        attachAsReference: Bool = false
+    ) async -> Int {
+        guard !urls.isEmpty else { return 0 }
+        errorMessage = nil
+        var importedCount = 0
+        var lastError: String?
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            for url in urls {
+                do {
+                    let resp = try await client.importLocalAsset(
+                        filePath: url.path,
+                        projectID: projectID,
+                        characterID: characterID,
+                        attachAsReference: attachAsReference
+                    )
+                    assets.removeAll { $0.id == resp.asset.id }
+                    assets.insert(resp.asset, at: 0)
+                    if resp.media_type == "image" {
+                        await loadThumbnail(for: resp.asset.id)
+                    }
+                    if let updatedChar = resp.character,
+                       let idx = characters.firstIndex(where: { $0.id == updatedChar.id }) {
+                        characters[idx] = updatedChar
+                    }
+                    importedCount += 1
+                } catch {
+                    lastError = "\(url.lastPathComponent): \(error.localizedDescription)"
+                }
+            }
+            if attachAsReference, let characterID {
+                await loadCharacterVersions(characterID)
+            }
+            if let lastError {
+                errorMessage = lastError
+            }
+            if importedCount > 0 {
+                statusMessage = AppStrings.t(
+                    "Imported \(importedCount) file(s).",
+                    tr: "\(importedCount) dosya içe aktarıldı."
+                )
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        return importedCount
+    }
+
     public func attachCharacterReference(characterID: String, assetID: String) async {
         do {
             let client = try APIClient(baseURLString: serverURL, token: sessionToken)

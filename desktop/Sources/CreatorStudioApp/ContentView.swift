@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 public enum SidebarSection: String, CaseIterable, Identifiable {
     case overview
@@ -81,6 +83,9 @@ public struct ContentView: View {
     @State private var newCharStyle: String = ""
     @State private var selectedCharID: String?
     @State private var refAssetToAttach: String?
+    @State private var showAssetRefPicker: Bool = false
+    @State private var isRefDropTargeted: Bool = false
+    @State private var isAssetDropTargeted: Bool = false
     @State private var editCharName: String = ""
     @State private var editCharAppearance: String = ""
     @State private var editCharStyle: String = ""
@@ -543,19 +548,164 @@ public struct ContentView: View {
                                 }
                             }
                             InspectorSection(AppStrings.t("Reference Images", tr: "Referans Görseller")) {
-                                Text("Attached IDs: \(c.referenceAssetIDs.isEmpty ? "none" : c.referenceAssetIDs.map { String($0.prefix(8)) }.joined(separator: ", "))")
-                                    .font(AppTypography.mono)
                                 HStack {
-                                    Picker(AppStrings.t("Asset", tr: "Görsel"), selection: $refAssetToAttach) {
-                                        Text("—").tag(String?.none)
-                                        ForEach(vm.assets) { a in Text("\(a.prompt.prefix(30)) (\(a.seed))").tag(Optional(a.id)) }
+                                    Text(
+                                        c.referenceAssetIDs.count == 1
+                                            ? AppStrings.t("1 reference", tr: "1 referans")
+                                            : AppStrings.t("\(c.referenceAssetIDs.count) references", tr: "\(c.referenceAssetIDs.count) referans")
+                                    )
+                                    .font(AppTypography.secondary)
+                                    .foregroundStyle(theme.textMuted)
+                                    Spacer()
+                                }
+
+                                let refColumns = [GridItem(.adaptive(minimum: 130, maximum: 180), spacing: Spacing.md)]
+                                LazyVGrid(columns: refColumns, spacing: Spacing.md) {
+                                    ForEach(c.referenceAssetIDs, id: \.self) { aid in
+                                        let refAsset = vm.assets.first(where: { $0.id == aid })
+                                        let label = refAsset?.prompt ?? String(aid.prefix(8))
+                                        VStack(spacing: 6) {
+                                            ZStack {
+                                                theme.canvas
+                                                if let img = vm.thumbnails[aid] {
+                                                    Image(nsImage: img)
+                                                        .resizable()
+                                                        .scaledToFill()
+                                                } else {
+                                                    VStack(spacing: 6) {
+                                                        Image(systemName: "person")
+                                                            .font(.system(size: 20, weight: .light))
+                                                            .foregroundStyle(theme.textMuted)
+                                                    }
+                                                    .task(id: aid) { await vm.loadThumbnail(for: aid) }
+                                                }
+                                            }
+                                            .frame(height: 112)
+                                            .clipped()
+                                            .cornerRadius(Radii.control)
+
+                                            Text(label)
+                                                .font(AppTypography.mono)
+                                                .foregroundStyle(theme.textSecondary)
+                                                .lineLimit(1)
+                                                .truncationMode(.middle)
+                                        }
+                                        .padding(6)
+                                        .background(theme.elevated)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: Radii.panel)
+                                                .stroke(theme.border, lineWidth: 1)
+                                        )
+                                        .cornerRadius(Radii.panel)
                                     }
-                                    Button(AppStrings.t("Attach", tr: "Ekle")) {
-                                        if let aid = refAssetToAttach {
-                                            Task { await vm.attachCharacterReference(characterID: c.id, assetID: aid) }
+
+                                    Button {
+                                        if let urls = pickImportFiles(allowedTypes: [.png, .jpeg, .webP]) {
+                                            Task {
+                                                _ = await vm.importLocalAssets(
+                                                    urls: urls,
+                                                    characterID: c.id,
+                                                    attachAsReference: true
+                                                )
+                                            }
+                                        }
+                                    } label: {
+                                        VStack(spacing: 8) {
+                                            Image(systemName: "plus")
+                                                .font(.system(size: 18, weight: .semibold))
+                                                .foregroundStyle(theme.accent)
+                                            Text(AppStrings.t("Add from File", tr: "Dosyadan Ekle"))
+                                                .font(AppTypography.secondary)
+                                                .foregroundStyle(theme.textPrimary)
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 140)
+                                        .background(theme.elevated.opacity(0.6))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: Radii.panel)
+                                                .strokeBorder(
+                                                    theme.accent.opacity(0.75),
+                                                    style: StrokeStyle(lineWidth: 1.25, dash: [5, 4])
+                                                )
+                                        )
+                                        .cornerRadius(Radii.panel)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+
+                                VStack(spacing: 6) {
+                                    Image(systemName: "icloud.and.arrow.up")
+                                        .font(.system(size: 18))
+                                        .foregroundStyle(isRefDropTargeted ? theme.accent : theme.textSecondary)
+                                    Text(AppStrings.t("Drag & drop reference images", tr: "Referans görselleri sürükleyip bırakın"))
+                                        .font(AppTypography.secondary.weight(.semibold))
+                                        .foregroundStyle(theme.textPrimary)
+                                    Text("PNG, JPG, WebP")
+                                        .font(AppTypography.metadata)
+                                        .foregroundStyle(theme.textMuted)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, Spacing.md)
+                                .background(isRefDropTargeted ? theme.accent.opacity(0.10) : theme.canvas.opacity(0.5))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: Radii.panel)
+                                        .stroke(isRefDropTargeted ? theme.accent : theme.border, lineWidth: isRefDropTargeted ? 1.5 : 1)
+                                )
+                                .cornerRadius(Radii.panel)
+                                .onDrop(of: [UTType.fileURL], isTargeted: $isRefDropTargeted) { providers in
+                                    handleDroppedFileURLs(providers) { urls in
+                                        Task {
+                                            _ = await vm.importLocalAssets(
+                                                urls: urls,
+                                                characterID: c.id,
+                                                attachAsReference: true
+                                            )
                                         }
                                     }
-                                    .disabled(refAssetToAttach == nil)
+                                }
+
+                                HStack(spacing: Spacing.md) {
+                                    Button {
+                                        if let urls = pickImportFiles(allowedTypes: [.png, .jpeg, .webP]) {
+                                            Task {
+                                                _ = await vm.importLocalAssets(
+                                                    urls: urls,
+                                                    characterID: c.id,
+                                                    attachAsReference: true
+                                                )
+                                            }
+                                        }
+                                    } label: {
+                                        Label(AppStrings.t("Choose from Files", tr: "Dosyadan Seç"), systemImage: "folder")
+                                    }
+                                    .buttonStyle(.borderless)
+
+                                    Text("·").foregroundStyle(theme.textMuted)
+
+                                    Button {
+                                        showAssetRefPicker.toggle()
+                                    } label: {
+                                        Label(AppStrings.t("Choose from Assets", tr: "Görsellerden Seç"), systemImage: "photo.on.rectangle")
+                                    }
+                                    .buttonStyle(.borderless)
+                                }
+                                .font(AppTypography.secondary)
+
+                                if showAssetRefPicker {
+                                    HStack {
+                                        Picker(AppStrings.t("Asset", tr: "Görsel"), selection: $refAssetToAttach) {
+                                            Text("—").tag(String?.none)
+                                            ForEach(vm.assets.filter { !isNonImageAsset($0) }) { a in
+                                                Text("\(a.prompt.prefix(32)) (\(a.seed))").tag(Optional(a.id))
+                                            }
+                                        }
+                                        Button(AppStrings.t("Attach", tr: "Ekle")) {
+                                            if let aid = refAssetToAttach {
+                                                Task { await vm.attachCharacterReference(characterID: c.id, assetID: aid) }
+                                            }
+                                        }
+                                        .disabled(refAssetToAttach == nil)
+                                    }
                                 }
                             }
                             InspectorSection(AppStrings.t("Version History", tr: "Sürüm Geçmişi")) {
@@ -598,11 +748,23 @@ public struct ContentView: View {
         VStack(spacing: 0) {
             WorkspaceHeader(
                 AppStrings.t("Assets", tr: "Görseller"),
-                subtitle: AppStrings.t("Browse, inspect provenance, and enforce export policy", tr: "Önizleme, köken doğrulama ve dışa aktarım politikası")
+                subtitle: AppStrings.t("Browse, import, inspect provenance, and enforce export policy", tr: "Önizleme, içe aktarma, köken doğrulama ve dışa aktarım politikası")
             ) {
-                TextField(AppStrings.t("Filter prompt or model…", tr: "İstem veya model ara…"), text: $assetSearch)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 220)
+                HStack(spacing: Spacing.sm) {
+                    Button {
+                        if let urls = pickImportFiles(allowedTypes: [.png, .jpeg, .webP, .wav, .mp3, .mpeg4Movie]) {
+                            Task { _ = await vm.importLocalAssets(urls: urls) }
+                        }
+                    } label: {
+                        Label(AppStrings.t("Import File…", tr: "Dosya İçe Aktar…"), systemImage: "square.and.arrow.down")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(theme.accent)
+
+                    TextField(AppStrings.t("Filter prompt or model…", tr: "İstem veya model ara…"), text: $assetSearch)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 220)
+                }
             }
             HSplitView {
                 ScrollView {
@@ -610,7 +772,7 @@ public struct ContentView: View {
                         EmptyStateCard(
                             icon: "photo.on.rectangle",
                             title: AppStrings.t("No Assets Found", tr: "Görsel Bulunamadı"),
-                            message: AppStrings.t("Generated assets appear here with full provenance.", tr: "Üretilen görseller köken bilgileriyle burada listelenir.")
+                            message: AppStrings.t("Generate or drag & drop PNG, JPG, WebP, WAV, MP3, or MP4 files here.", tr: "Üretin veya PNG, JPG, WebP, WAV, MP3, MP4 dosyalarını buraya sürükleyip bırakın.")
                         )
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: Spacing.md)], spacing: Spacing.md) {
@@ -618,20 +780,47 @@ public struct ContentView: View {
                                 let isSel = vm.selectedAssetID == asset.id
                                 VStack(alignment: .leading, spacing: 6) {
                                     ZStack(alignment: .topTrailing) {
-                                        if let img = vm.thumbnails[asset.id] {
+                                        if isAudioAsset(asset) {
+                                            Rectangle().fill(theme.elevated).aspectRatio(1, contentMode: .fit)
+                                                .overlay(
+                                                    VStack(spacing: 6) {
+                                                        Image(systemName: "waveform").font(.system(size: 24)).foregroundStyle(theme.accent)
+                                                        Text(asset.relativePath.split(separator: ".").last.map(String.init)?.uppercased() ?? "AUDIO")
+                                                            .font(AppTypography.mono).foregroundStyle(theme.textMuted)
+                                                    }
+                                                )
+                                        } else if isVideoAsset(asset) {
+                                            Rectangle().fill(theme.elevated).aspectRatio(1, contentMode: .fit)
+                                                .overlay(
+                                                    VStack(spacing: 6) {
+                                                        Image(systemName: "film").font(.system(size: 24)).foregroundStyle(theme.accent)
+                                                        Text("MP4").font(AppTypography.mono).foregroundStyle(theme.textMuted)
+                                                    }
+                                                )
+                                        } else if let img = vm.thumbnails[asset.id] {
                                             Image(nsImage: img).resizable().aspectRatio(1, contentMode: .fill).clipped()
                                         } else {
                                             Rectangle().fill(theme.elevated).aspectRatio(1, contentMode: .fit)
                                                 .overlay(ProgressView().controlSize(.small))
                                                 .task(id: asset.id) { await vm.loadThumbnail(for: asset.id) }
                                         }
-                                        if asset.approved {
-                                            StatusBadge("APPROVED", tone: .success).padding(6)
+                                        HStack(spacing: 4) {
+                                            if asset.modelID == "local-import" {
+                                                StatusBadge(AppStrings.t("IMPORTED", tr: "İÇE AKTARILDI"), tone: .neutral)
+                                            }
+                                            if asset.approved {
+                                                StatusBadge("APPROVED", tone: .success)
+                                            }
                                         }
+                                        .padding(6)
                                     }
                                     .cornerRadius(6)
                                     Text(asset.prompt).font(AppTypography.metadata).lineLimit(2)
-                                    Text("\(asset.width)×\(asset.height) · seed \(asset.seed)").font(AppTypography.mono).foregroundStyle(theme.textMuted)
+                                    if isNonImageAsset(asset) {
+                                        Text("\(asset.byteSize / 1024) KB · \(asset.commercialStatus)").font(AppTypography.mono).foregroundStyle(theme.textMuted)
+                                    } else {
+                                        Text("\(asset.width)×\(asset.height) · seed \(asset.seed)").font(AppTypography.mono).foregroundStyle(theme.textMuted)
+                                    }
                                 }
                                 .padding(Spacing.sm)
                                 .background(isSel ? theme.elevated : theme.surface)
@@ -647,6 +836,16 @@ public struct ContentView: View {
                     }
                 }
                 .frame(minWidth: 420)
+                .overlay(
+                    RoundedRectangle(cornerRadius: Radii.panel)
+                        .stroke(theme.accent, lineWidth: isAssetDropTargeted ? 2 : 0)
+                        .padding(6)
+                )
+                .onDrop(of: [UTType.fileURL], isTargeted: $isAssetDropTargeted) { providers in
+                    handleDroppedFileURLs(providers) { urls in
+                        Task { _ = await vm.importLocalAssets(urls: urls) }
+                    }
+                }
 
                 ScrollView {
                     if let asset = vm.assets.first(where: { $0.id == vm.selectedAssetID }) ?? filteredAssets.first {
@@ -701,5 +900,59 @@ public struct ContentView: View {
                 .background(theme.sidebar)
             }
         }
+    }
+
+    private func isAudioAsset(_ asset: AssetRecord) -> Bool {
+        let lower = asset.relativePath.lowercased()
+        return lower.hasSuffix(".wav") || lower.hasSuffix(".mp3")
+    }
+
+    private func isVideoAsset(_ asset: AssetRecord) -> Bool {
+        asset.relativePath.lowercased().hasSuffix(".mp4")
+    }
+
+    private func isNonImageAsset(_ asset: AssetRecord) -> Bool {
+        isAudioAsset(asset) || isVideoAsset(asset)
+    }
+
+    private func pickImportFiles(allowedTypes: [UTType]) -> [URL]? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = allowedTypes
+        panel.prompt = AppStrings.t("Import", tr: "İçe Aktar")
+        return panel.runModal() == .OK ? panel.urls : nil
+    }
+
+    private func handleDroppedFileURLs(_ providers: [NSItemProvider], onURLs: @escaping ([URL]) -> Void) -> Bool {
+        let matching = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        guard !matching.isEmpty else { return false }
+        let group = DispatchGroup()
+        var collected: [URL] = []
+        let lock = NSLock()
+        for provider in matching {
+            group.enter()
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                defer { group.leave() }
+                if let data = item as? Data,
+                   let url = URL(dataRepresentation: data, relativeTo: nil),
+                   url.isFileURL {
+                    lock.lock()
+                    collected.append(url)
+                    lock.unlock()
+                } else if let url = item as? URL, url.isFileURL {
+                    lock.lock()
+                    collected.append(url)
+                    lock.unlock()
+                }
+            }
+        }
+        group.notify(queue: .main) {
+            if !collected.isEmpty {
+                onURLs(collected)
+            }
+        }
+        return true
     }
 }
