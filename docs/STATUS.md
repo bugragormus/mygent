@@ -1,8 +1,8 @@
 # Status — Local AI Creator Studio
 
 Son güncelleme: 2026-12-25  
-Aktif milestone: **Phase 6.4B COMPLETE (Qwen3-8B-4bit + ChatR Omni 2.1 research-only integrated & verified offline; 10 models; 47 GiB free)**  
-Test baseline: Backend **`74 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · Release app **`RELEASE_OK`** · Boş disk: **`47 GiB`**
+Aktif milestone: **Phase 6.5A.1 COMPLETE (Video Feasibility Refresh — recommends Option C FFmpeg Assembly; awaiting owner choice before Phase 6.5B)**  
+Test baseline: Backend **`74 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · Release app **`RELEASE_OK`** · Boş disk: **`45 GiB`** · Swap: **`4044.69 MB`**
 
 ## Cihaz ve Ortam Özeti
 | Bileşen | Değer | Durum |
