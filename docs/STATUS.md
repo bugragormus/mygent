@@ -189,3 +189,9 @@ M2 kabul kriterleri karşılandı (**9/9 test PASS**, gerçek `MfluxAdapter` uç
 - **M0 complete (`docs/phase6/evidence/phase65a_m0_verification.json`):** PhotoAgent `12/12` parses + repeatability, SeedVR2 `512→1024` / `512×384→1024×768` / `768→1536` provenance verified, real Z-Image → Qwen3 revise → Z-Image regeneration verified (`9f0f3378` → `993dbb45`).
 - **M1–M7 complete (`docs/phase6/VIDEO_*.md`):** Ranked **Option A (`Wan 2.1 T2V 1.3B`, Apache-2.0)** & **Option B (`Wan 2.2 TI2V 5B Q4`, Apache-2.0)**. Zero video weights downloaded.
 - **Gate:** Stopped awaiting explicit owner approval for Phase 6.5B.
+
+
+## Phase 6.6A — Local Audio & Voice Engine Research (2026-12-25)
+- **Owner Decision:** Phase 6.5B video intentionally deferred (research preserved).
+- **Completed (`M0–M10`):** 10 architecture/research/approval docs under `docs/phase6/AUDIO_*.md` and `VOICE_PROFILE_SCHEMA.md`.
+- **Recommended:** **Kokoro-82M (`0.305 GiB`, Apache-2.0, EN)** + **Chatterbox Multilingual v3 (`~2.98 GiB`, MIT, native TR + EN + cloning)**. Zero weights downloaded; awaiting Phase 6.6B approval.

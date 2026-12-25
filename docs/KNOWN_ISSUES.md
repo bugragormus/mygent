@@ -24,3 +24,8 @@ Last reconciled: **2026-12-25** (against commit `f0fb064`)
 4. **Download Progress Granularity:** Stage-based progress (`0.05 → 0.7 → 0.9 → 1.0`); per-byte HF callback deferred.
 5. **Test Warning:** `StarletteDeprecationWarning` for `httpx` in `TestClient` (`httpx2` migration pending).
 6. **Distribution (`M6`):** `dist/Local AI Creator Studio.app` is ad-hoc signed and depends on external `uv`/MLX tools. Not commercially release-ready.
+
+
+## Phase 6.6A Notes (2026-12-25)
+- **Phase 6.5B Video:** Intentionally deferred by owner (research preserved under `docs/phase6/VIDEO_*.md`).
+- **Phase 6.6B Audio:** Pending owner approval to create isolated `audio-env/` and download `Kokoro-82M` (`0.305 GiB`) + `Chatterbox Multilingual v3` (`~2.98 GiB`).

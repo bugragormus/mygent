@@ -49,3 +49,10 @@ Bu belge, yerel olarak kurulu veya model registry'de tanımlı tüm bileşenleri
 - `Wan-AI/Wan2.1-T2V-1.3B` / `Wan2.1-T2V-1.3B-Diffusers`: **Apache-2.0** (`allowed`)
 - `Wan-AI/Wan2.2-TI2V-5B-Diffusers`: **Apache-2.0** (`allowed`)
 - `Lightricks/LTX-Video`: **`license:other`** (LTX Model License; revenue threshold review required before commercial export)
+
+
+## Phase 6.6A Audio Research License Notes (2026-12-25 — Not Downloaded)
+- `mlx-community/Kokoro-82M-bf16` (`a71e4d38...`): **Apache-2.0** (`allowed`)
+- `ResembleAI/chatterbox` (`5bb1f6ee...`): **MIT** (`allowed`)
+- `mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16` / `1.7B-Base-bf16`: **Apache-2.0** (`allowed`, no official `tr`)
+- `mlx-community/Dia-1.6B` / `KittenML/kitten-tts-nano-0.1`: **Apache-2.0** (`allowed`)

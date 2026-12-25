@@ -63,3 +63,9 @@
 - **Isolated video runtime:** Future video inference must run in a dedicated `video-env/` venv so working `mflux 0.25.0`, `mlx-lm 0.32.2`, `mlx-vlm 0.8.6`, and `llama.cpp 1.1.1` environments remain untouched.
 - **Ranked candidates:** Prefer Apache-2.0 `Wan 2.1 T2V 1.3B` (safest initial) or `Wan 2.2 TI2V 5B Q4` (product I2V) over custom-licensed `LTX-Video` (`license:other`).
 - **Minimum free-disk reserve:** Keep `>= 25 GiB` free disk at all times.
+
+
+## Phase 6.6A Decisions (2026-12-25)
+- **Defer Phase 6.5B Video:** Preserved all Phase 6.5A video research; prioritize lightweight local audio/voice first.
+- **Select Kokoro-82M + Chatterbox Multilingual v3:** Verified `Qwen3-TTS` and `Kokoro-82M` do **not** officially list Turkish (`tr`), whereas `Chatterbox Multilingual` (`MIT`) explicitly supports `tr` + cross-lingual voice cloning.
+- **Isolated `audio-env/`:** All future audio runtime deps stay isolated from `mflux`, `mlx-lm`, `mlx-vlm`, and `llama.cpp`.

@@ -80,3 +80,7 @@ Script: [benchmark_zimage.py](../scripts/benchmark_zimage.py) (`--mlx-cache-limi
 - `PhotoAgent-UGC-Reward-7B-GGUF` (12 images): `12/12` parsed, warm latency `2.26–2.29 s`, repeatability `3/5 == 3/5`, degraded `1–2/5` vs real Z-Image `3/5`.
 - `SeedVR2 3B` (`Q4`, `--low-ram`, `--vae-tiling`): `512×512→1024×1024` `9.10–9.23 s`, `512×384→1024×768` `6.79 s`, `768×768→1536×1536` `18.18 s`.
 - Swap across full M0 matrix: `3576.38 MB → 3851.88 MB` (`+275.50 MB`).
+
+
+## Phase 6.6A Note (2026-12-25)
+- Research & architecture milestone only; zero audio weights downloaded or locally benchmarked yet. Real audio RTF/latency benchmarks are planned in `docs/phase6/AUDIO_VERIFICATION_PLAN.md` for Phase 6.6B.
