@@ -57,3 +57,9 @@
 - **Zero-dependency PNG parsing:** Replaced `PIL.Image` import with stdlib `read_png_dimensions()` so no extra package needed to be installed in `backend/.venv`.
 - **Enhanced asset FK & approval reset:** Upscaled assets reuse `src.job_id` to satisfy SQLite FK constraints, link `parent_ids=[src.id]`, inherit `commercial_status`, and reset `approved=False`.
 - **User visual sign-off:** Recorded owner manual testing as `USER-VERIFIED` while keeping automated TCC screenshots & VoiceOver explicitly separate.
+
+
+## Phase 6.5A Decisions (2026-12-25)
+- **Isolated video runtime:** Future video inference must run in a dedicated `video-env/` venv so working `mflux 0.25.0`, `mlx-lm 0.32.2`, `mlx-vlm 0.8.6`, and `llama.cpp 1.1.1` environments remain untouched.
+- **Ranked candidates:** Prefer Apache-2.0 `Wan 2.1 T2V 1.3B` (safest initial) or `Wan 2.2 TI2V 5B Q4` (product I2V) over custom-licensed `LTX-Video` (`license:other`).
+- **Minimum free-disk reserve:** Keep `>= 25 GiB` free disk at all times.

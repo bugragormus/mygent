@@ -43,3 +43,9 @@ Bu belge, yerel olarak kurulu veya model registry'de tanımlı tüm bileşenleri
 |---|---|---|---|---|---|
 | `photoagent-ugc-reward-7b-gguf` | `prithivMLmods/PhotoAgent-UGC-Reward-7B-GGUF` (`d62a7a64...`) | `5.159 GiB` | MIT | `allowed` | **PASS** (SHA-256 + real `llama-mtmd-cli` inference) |
 | `seedvr2-3b` | `numz/SeedVR2_comfyUI` (`09ced710...`) | `6.784 GiB` | Apache-2.0 | `allowed` | **PASS** (SHA-256 + real `mflux-upscale-seedvr2` `512→1024`) |
+
+
+## Phase 6.5A Video Research License Notes (2026-12-25 — Not Downloaded)
+- `Wan-AI/Wan2.1-T2V-1.3B` / `Wan2.1-T2V-1.3B-Diffusers`: **Apache-2.0** (`allowed`)
+- `Wan-AI/Wan2.2-TI2V-5B-Diffusers`: **Apache-2.0** (`allowed`)
+- `Lightricks/LTX-Video`: **`license:other`** (LTX Model License; revenue threshold review required before commercial export)

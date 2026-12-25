@@ -183,3 +183,9 @@ M2 kabul kriterleri karşılandı (**9/9 test PASS**, gerçek `MfluxAdapter` uç
 - **Unified Workflow (`tpl-ugc-production-enhanced`):** Real 5-model run **`succeeded` (`48.29 s`)** including `POST /graph-runs/{id}/approve` continuation.
 - **Tests:** Backend `60 passed, 1 skipped, 1 warning` · Swift `5 passed, 0 failed` · Release `.app` signed cleanly.
 - **Disk free:** `72 Gi / 460 Gi`.
+
+
+## Phase 6.5A — Video Feasibility & Image Closure (2026-12-25)
+- **M0 complete (`docs/phase6/evidence/phase65a_m0_verification.json`):** PhotoAgent `12/12` parses + repeatability, SeedVR2 `512→1024` / `512×384→1024×768` / `768→1536` provenance verified, real Z-Image → Qwen3 revise → Z-Image regeneration verified (`9f0f3378` → `993dbb45`).
+- **M1–M7 complete (`docs/phase6/VIDEO_*.md`):** Ranked **Option A (`Wan 2.1 T2V 1.3B`, Apache-2.0)** & **Option B (`Wan 2.2 TI2V 5B Q4`, Apache-2.0)**. Zero video weights downloaded.
+- **Gate:** Stopped awaiting explicit owner approval for Phase 6.5B.

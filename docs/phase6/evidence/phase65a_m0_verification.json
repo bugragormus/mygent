@@ -1,0 +1,164 @@
+{
+  "swap_start_mb": 3576.38,
+  "photoagent_12": [
+    {
+      "label": "product_mug",
+      "kind": "real_zimage",
+      "rating": 3,
+      "parse_status": "ok_answer_tag",
+      "raw": "<answer>3</answer>",
+      "ms": 4468
+    },
+    {
+      "label": "portrait_editorial",
+      "kind": "real_zimage",
+      "rating": 3,
+      "parse_status": "ok_answer_tag",
+      "raw": "<answer>3</answer>",
+      "ms": 2278
+    },
+    {
+      "label": "landscape_coast",
+      "kind": "real_zimage",
+      "rating": 3,
+      "parse_status": "ok_answer_tag",
+      "raw": "<answer>3</answer>",
+      "ms": 2286
+    },
+    {
+      "label": "text_signage",
+      "kind": "real_zimage",
+      "rating": 3,
+      "parse_status": "ok_answer_tag",
+      "raw": "<answer>3</answer>",
+      "ms": 2282
+    },
+    {
+      "label": "texture_linen",
+      "kind": "real_zimage",
+      "rating": 3,
+      "parse_status": "ok_answer_tag",
+      "raw": "<answer>3</answer>",
+      "ms": 2291
+    },
+    {
+      "label": "indoor_kitchen",
+      "kind": "real_zimage",
+      "rating": 3,
+      "parse_status": "ok_answer_tag",
+      "raw": "<answer>3</answer>",
+      "ms": 2262
+    },
+    {
+      "label": "blank_gray",
+      "kind": "degraded_synthetic",
+      "rating": 1,
+      "parse_status": "ok_answer_tag",
+      "raw": "<answer>1</answer>",
+      "ms": 2288
+    },
+    {
+      "label": "noise_bars",
+      "kind": "degraded_synthetic",
+      "rating": 2,
+      "parse_status": "ok_answer_tag",
+      "raw": "<answer>2</answer>",
+      "ms": 2289
+    },
+    {
+      "label": "dark_underexposed",
+      "kind": "degraded_synthetic",
+      "rating": 1,
+      "parse_status": "ok_answer_tag",
+      "raw": "<answer>1</answer>",
+      "ms": 2280
+    },
+    {
+      "label": "warm_gradient",
+      "kind": "degraded_synthetic",
+      "rating": 2,
+      "parse_status": "ok_answer_tag",
+      "raw": "<answer>2</answer>",
+      "ms": 2279
+    },
+    {
+      "label": "overexposed_flat",
+      "kind": "degraded_synthetic",
+      "rating": 1,
+      "parse_status": "ok_answer_tag",
+      "raw": "<answer>1</answer>",
+      "ms": 2276
+    },
+    {
+      "label": "cool_blocks",
+      "kind": "degraded_synthetic",
+      "rating": 2,
+      "parse_status": "ok_answer_tag",
+      "raw": "<answer>2</answer>",
+      "ms": 2280
+    }
+  ],
+  "seedvr2_matrix": [
+    {
+      "case": "square_512_to_1024",
+      "input": "512x512",
+      "output": "1024x1024",
+      "ms": 9231,
+      "bytes": 1064892
+    },
+    {
+      "case": "portrait_512_to_1024",
+      "input": "512x512",
+      "output": "1024x1024",
+      "ms": 9103,
+      "bytes": 1264343
+    },
+    {
+      "case": "text_512_to_1024",
+      "input": "512x512",
+      "output": "1024x1024",
+      "ms": 9234,
+      "bytes": 1457427
+    },
+    {
+      "case": "texture_512_to_1024",
+      "input": "512x512",
+      "output": "1024x1024",
+      "ms": 9233,
+      "bytes": 1674706
+    },
+    {
+      "case": "nonsquare_512x384_to_768",
+      "input": "512x384",
+      "output": "1024x768",
+      "ms": 6787,
+      "bytes": 490305
+    },
+    {
+      "case": "api_768_to_1536_provenance",
+      "input": "768x768",
+      "output": "1536x1536",
+      "ms": 18181,
+      "parent_ids": [
+        "f4903c9c-f18c-4dc8-906c-a5187f23cce2"
+      ],
+      "approved_reset": true,
+      "commercial_inherited": true
+    }
+  ],
+  "regeneration_loop": {
+    "fixture_controlled_failure": true,
+    "initial_asset_id": "9f0f3378-736d-4648-ae09-ae3c4cb0bac0",
+    "revised_prompt": "Minimalist cream ceramic mug on oak table with strong directional morning side light casting sharp shadows.",
+    "regenerated_asset_id": "993dbb45-e229-4cbd-9e2b-08f1942a4247",
+    "distinct_ids": true
+  },
+  "photoagent_repeatability": {
+    "first_rating": 3,
+    "repeat_rating": 3,
+    "match": true,
+    "repeat_ms": 2278
+  },
+  "photoagent_parse_reliability": "12/12",
+  "swap_end_mb": 3851.88
+}
