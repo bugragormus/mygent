@@ -27,6 +27,7 @@ public struct DatasetTrainingStudioView: View {
     @State private var selectedDatasetID: String?
     @State private var items: [DatasetItemRecord] = []
     @State private var loras: [LoraAdapterRecord] = []
+    @State private var readiness: TrainingReadinessResponse?
     @State private var newDatasetName: String = ""
     @State private var newDatasetTrigger: String = ""
     @State private var rightsConfirmed: Bool = false
@@ -219,7 +220,29 @@ public struct DatasetTrainingStudioView: View {
             .overlay(RoundedRectangle(cornerRadius: Radii.panel).stroke(theme.border, lineWidth: 1))
             .cornerRadius(Radii.panel)
 
-            Text(AppStrings.t("See docs/phase6/LORA_TRAINING_SMOKE_TEST.md for verified hardware smoke-test logs, loss curves, and swap measurements.", tr: "Doğrulanmış donanım duman testi günlükleri, kayıp eğrileri ve swap ölçümleri için docs/phase6/LORA_TRAINING_SMOKE_TEST.md dosyasına bakın."))
+            if let r = readiness {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    HStack {
+                        Text(AppStrings.t("Live Training Readiness", tr: "Canlı Eğitim Hazırlık Durumu")).font(AppTypography.body.weight(.semibold))
+                        Spacer()
+                        StatusBadge(r.readyZimageTurbo ? "READY" : "BLOCKED", tone: r.readyZimageTurbo ? .success : .warning)
+                    }
+                    Text("mflux-train: \(r.mfluxTrainAvailable ? "OK" : "MISSING") · Free disk: \(String(format: "%.2f", r.diskFreeGib)) GiB / min \(String(format: "%.0f", r.minDiskReserveGib)) GiB · Assistant LoRA cached: \(r.zimageAssistantAdapterCached ? "YES" : "NO")")
+                        .font(AppTypography.mono).foregroundStyle(theme.textSecondary)
+                    ForEach(r.blockers, id: \.self) { b in
+                        HStack(alignment: .top, spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(theme.warning)
+                            Text(b).font(AppTypography.metadata).foregroundStyle(theme.textPrimary)
+                        }
+                    }
+                }
+                .padding(Spacing.md)
+                .background(theme.surface)
+                .overlay(RoundedRectangle(cornerRadius: Radii.panel).stroke(theme.border, lineWidth: 1))
+                .cornerRadius(Radii.panel)
+            }
+
+            Text(AppStrings.t("See docs/phase6/LORA_TRAINING_RETRY_PLAN.md and docs/phase6/PHASE67C1_ACCEPTANCE_REPORT.md for root-cause analysis and approval options.", tr: "Kök neden analizi ve onay seçenekleri için docs/phase6/LORA_TRAINING_RETRY_PLAN.md ve docs/phase6/PHASE67C1_ACCEPTANCE_REPORT.md dosyalarına bakın."))
                 .font(AppTypography.secondary).foregroundStyle(theme.textMuted)
             Spacer()
         }
@@ -232,6 +255,7 @@ public struct DatasetTrainingStudioView: View {
         do {
             datasets = try await client.listDatasets()
             loras = try await client.listLoras()
+            readiness = try? await client.getTrainingReadiness()
             if selectedDatasetID == nil { selectedDatasetID = datasets.first?.id }
             await loadItems(selectedDatasetID)
         } catch {
@@ -352,5 +376,29 @@ public struct CaptionResponse: Codable, Sendable {
     enum CodingKeys: String, CodingKey {
         case caption
         case inferenceS = "inference_s"
+    }
+}
+
+public struct TrainingReadinessResponse: Codable, Sendable {
+    public let readyZimageTurbo: Bool
+    public let mfluxTrainAvailable: Bool
+    public let diskFreeGib: Double
+    public let minDiskReserveGib: Double
+    public let zimageAssistantAdapterCached: Bool
+    public let flux2SupportsModelPathWithoutAssistant: Bool
+    public let authorizationRequiredForDownloads: Bool
+    public let pauseResumeSupported: Bool
+    public let blockers: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case blockers
+        case readyZimageTurbo = "ready_zimage_turbo"
+        case mfluxTrainAvailable = "mflux_train_available"
+        case diskFreeGib = "disk_free_gib"
+        case minDiskReserveGib = "min_disk_reserve_gib"
+        case zimageAssistantAdapterCached = "zimage_assistant_adapter_cached"
+        case flux2SupportsModelPathWithoutAssistant = "flux2_supports_model_path_without_assistant"
+        case authorizationRequiredForDownloads = "authorization_required_for_downloads"
+        case pauseResumeSupported = "pause_resume_supported"
     }
 }

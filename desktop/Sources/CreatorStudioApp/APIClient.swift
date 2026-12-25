@@ -444,4 +444,8 @@ public actor APIClient {
         struct Body: Encodable {}
         return try await request("POST", path: "/datasets/\(datasetID)/items/\(itemID)/caption", body: Body())
     }
+
+    public func getTrainingReadiness() async throws -> TrainingReadinessResponse {
+        try await request("GET", path: "/training/readiness")
+    }
 }

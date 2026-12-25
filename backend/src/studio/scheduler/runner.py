@@ -192,6 +192,9 @@ class Scheduler:
                     "LORA_NOT_FOUND",
                     f"LoRA adapter '{request.lora_id}' not found or archived.",
                 )
+            ok_int, reason_int = self.repo.lora.verify_lora_integrity(request.lora_id)
+            if not ok_int:
+                raise AdmissionError("LORA_INTEGRITY_FAILED", reason_int)
             if lora["base_architecture"] != model.architecture:
                 raise AdmissionError(
                     "LORA_INCOMPATIBLE",

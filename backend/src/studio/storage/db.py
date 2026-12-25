@@ -426,6 +426,25 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_dataset_items_ds ON character_dataset_items(dataset_id, split);
         """,
     ),
+    (
+        9,
+        """
+        CREATE TABLE IF NOT EXISTS character_dataset_versions (
+            id TEXT PRIMARY KEY,
+            dataset_id TEXT NOT NULL REFERENCES character_datasets(id) ON DELETE CASCADE,
+            version INTEGER NOT NULL,
+            trigger_token TEXT NOT NULL DEFAULT '',
+            rights_confirmed INTEGER NOT NULL DEFAULT 0,
+            commercial_allowed INTEGER NOT NULL DEFAULT 0,
+            manifest_json TEXT NOT NULL,
+            item_count INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            UNIQUE(dataset_id, version)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_ds_versions_ds ON character_dataset_versions(dataset_id, version);
+        """,
+    ),
 ]
 
 

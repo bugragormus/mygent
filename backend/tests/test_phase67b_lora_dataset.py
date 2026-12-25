@@ -108,7 +108,12 @@ def test_lora_registry_safetensors_only_restrictive_default_and_dependency_guard
     ).json()
 
     good_file = tmp_path / "mila_v1.safetensors"
-    good_file.write_bytes(b"SAFE-TEST-PAYLOAD")
+    import json, struct
+    hdr = json.dumps({
+        "layers.0.attention.to_q.lora_A.weight": {"dtype": "F16", "shape": [4, 8], "data_offsets": [0, 64]},
+        "layers.0.attention.to_q.lora_B.weight": {"dtype": "F16", "shape": [8, 4], "data_offsets": [64, 128]},
+    }).encode("utf-8")
+    good_file.write_bytes(struct.pack("<Q", len(hdr)) + hdr + b"\x00" * 128)
     created = client.post(
         "/loras",
         headers=_auth(),

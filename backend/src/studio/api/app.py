@@ -1673,6 +1673,58 @@ def create_app(
             raise HTTPException(status_code=404, detail="Dataset not found")
         return repo.lora.list_dataset_items(dataset_id)
 
+    @app.post("/datasets/{dataset_id}/snapshot", dependencies=[Depends(require_auth)], status_code=201)
+    def snapshot_dataset_version(dataset_id: str) -> dict[str, Any]:
+        try:
+            return repo.lora.snapshot_dataset_version(dataset_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/datasets/{dataset_id}/versions", dependencies=[Depends(require_auth)])
+    def list_dataset_versions(dataset_id: str) -> list[dict[str, Any]]:
+        if not repo.lora.get_dataset(dataset_id):
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        return repo.lora.list_dataset_versions(dataset_id)
+
+    @app.get("/datasets/{dataset_id}/training-manifest", dependencies=[Depends(require_auth)])
+    def get_training_manifest(dataset_id: str, version: int | None = None) -> dict[str, Any]:
+        if not repo.lora.get_dataset(dataset_id):
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        try:
+            items = repo.lora.export_training_manifest(dataset_id, version=version)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"dataset_id": dataset_id, "version": version, "train_item_count": len(items), "items": items}
+
+    @app.get("/training/readiness", dependencies=[Depends(require_auth)])
+    def get_training_readiness() -> dict[str, Any]:
+        disk_free_gib = round(shutil.disk_usage(cfg.data_dir).free / (1024 ** 3), 2)
+        mflux_train_bin = shutil.which("mflux-train") or str(Path.home() / ".local" / "bin" / "mflux-train")
+        mflux_train_ok = Path(mflux_train_bin).exists()
+        adapter_cached = any(Path.home().glob(".cache/huggingface/hub/models--ostris--zimage_turbo_training_adapter/snapshots/*"))
+        min_reserve_gib = 30.0
+        blockers: list[str] = []
+        if not mflux_train_ok:
+            blockers.append("mflux-train CLI not found")
+        if not adapter_cached:
+            blockers.append(
+                "Z-Image-Turbo training requires uncached assistant LoRA "
+                "ostris/zimage_turbo_training_adapter:zimage_turbo_training_adapter_v2.safetensors (324.4 MiB, Apache-2.0)"
+            )
+        if disk_free_gib < min_reserve_gib:
+            blockers.append(f"Available disk ({disk_free_gib} GiB) below {min_reserve_gib} GiB reserve")
+        return {
+            "ready_zimage_turbo": len(blockers) == 0,
+            "mflux_train_available": mflux_train_ok,
+            "disk_free_gib": disk_free_gib,
+            "min_disk_reserve_gib": min_reserve_gib,
+            "zimage_assistant_adapter_cached": adapter_cached,
+            "flux2_supports_model_path_without_assistant": True,
+            "authorization_required_for_downloads": not adapter_cached,
+            "pause_resume_supported": False,
+            "blockers": blockers,
+        }
+
     @app.post("/datasets/{dataset_id}/items", dependencies=[Depends(require_auth)], status_code=201)
     def add_dataset_item(dataset_id: str, body: AddDatasetItemRequest) -> dict[str, Any]:
         if not repo.lora.get_dataset(dataset_id):

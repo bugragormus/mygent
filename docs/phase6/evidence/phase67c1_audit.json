@@ -1,0 +1,47 @@
+{
+  "phase": "6.7C.1",
+  "baseline_commit": "aeb6d1bfff4ceaa813ea437f31f540f7a2635930",
+  "hardware": {
+    "disk_free_gib": 61.0,
+    "disk_total_gib": 460.0,
+    "min_disk_reserve_gib": 30.0,
+    "swap_used_mb": 5519.19,
+    "swap_total_mb": 6144.0,
+    "pages_free": 33671,
+    "pages_purgeable": 66556,
+    "active_heavy_processes": []
+  },
+  "artifacts_metadata_only": {
+    "ostris/zimage_turbo_training_adapter": {
+      "revision": "654cd1bf8b3589d9442cb1c5e35221879e1af4f3",
+      "file": "zimage_turbo_training_adapter_v2.safetensors",
+      "bytes": 340194488,
+      "gib": 0.317,
+      "sha256": "20a541d3e016ab8de0da076321b48b6cd9b3ffd072d9df830a068220ab2265f6",
+      "license": "apache-2.0",
+      "excluded_from_saved_lora": true
+    },
+    "Tongyi-MAI/Z-Image-Turbo": {
+      "revision": "f332072aa78be7aecdf3ee76d5c247082da564a6",
+      "total_repo_gib": 30.64,
+      "required_weights_approx_gib": 30.59,
+      "license": "apache-2.0",
+      "fits_with_30gib_reserve": false
+    }
+  },
+  "mflux_0_25_0_findings": {
+    "train_cli_disables_prequantized": true,
+    "train_cli_source": "mflux/models/common/cli/train.py:9-11",
+    "supports_separate_model_path_key": true,
+    "model_path_source": "mflux/models/common/training/state/training_spec.py:464",
+    "zimage_requires_assistant_lora": true,
+    "zimage_assistant_source": "mflux/models/common/training/runner.py:42,163",
+    "flux2_requires_assistant_lora": false,
+    "dry_run_zimage_model_path_ok": true,
+    "dry_run_flux2_model_path_ok": true
+  },
+  "tests": {
+    "backend_pytest": "69 passed, 1 skipped, 1 warning in 19.57s",
+    "swift_tests": "5 passed, 0 failed"
+  }
+}

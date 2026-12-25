@@ -5,14 +5,54 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import struct
 import threading
 from pathlib import Path
 from typing import Any
 
 from studio.domain.models import new_id, utc_now
+from studio.storage.safetensors_validator import (
+    SafetensorsValidationError,
+    validate_safetensors_lora,
+)
 
 _ALLOWED_ADAPTER_EXTS = {".safetensors"}
 _ALLOWED_SPLITS = {"train", "validation", "held_out_eval"}
+_MAX_IMAGE_DIM = 8192
+
+
+def _read_image_dimensions(path: Path) -> tuple[int, int]:
+    """Zero-dependency PNG/JPEG header dimension reader. Rejects non-image or corrupt files."""
+    if path.is_symlink():
+        raise ValueError(f"Symlink image paths are rejected: {path.name}")
+    data = path.read_bytes()
+    if len(data) < 24:
+        raise ValueError(f"Image file too small or corrupt: {path.name}")
+    if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", data[16:24])
+    elif data[:2] == b"\xff\xd8":
+        i = 2
+        w = h = 0
+        while i + 9 < len(data):
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            if marker in (0xC0, 0xC1, 0xC2):
+                h, w = struct.unpack(">HH", data[i + 5 : i + 9])
+                break
+            if marker in (0xD8, 0xD9):
+                i += 2
+                continue
+            seg_len = struct.unpack(">H", data[i + 2 : i + 4])[0]
+            i += 2 + seg_len
+        if w <= 0 or h <= 0:
+            raise ValueError(f"Corrupt JPEG header: {path.name}")
+    else:
+        raise ValueError(f"Unsupported image format (expected PNG or JPEG): {path.name}")
+    if w <= 0 or h <= 0 or w > _MAX_IMAGE_DIM or h > _MAX_IMAGE_DIM:
+        raise ValueError(f"Image dimensions out of allowed range (1..{_MAX_IMAGE_DIM}): {w}x{h}")
+    return int(w), int(h)
 
 
 def _sha256_file(path: Path) -> str:
@@ -57,16 +97,27 @@ class LoraDatasetStore:
 
     def register_lora(self, data: dict[str, Any]) -> dict[str, Any]:
         fp = Path(str(data["file_path"]))
-        if fp.suffix.lower() not in _ALLOWED_ADAPTER_EXTS:
-            raise ValueError(f"Only safetensors LoRA adapters are permitted; rejected '{fp.name}'")
-        if not fp.exists():
-            raise FileNotFoundError(f"LoRA adapter file not found: {fp}")
-        sha = data.get("sha256") or _sha256_file(fp)
+        base_arch = str(data["base_architecture"])
+        # Real safetensors header, dtype, byte-offset, LoRA pair & rank validation (no arbitrary bytes!)
+        summary = validate_safetensors_lora(fp, expected_architecture=base_arch)
+        sha = _sha256_file(fp)
         byte_size = fp.stat().st_size
         lid = data.get("id") or new_id()
         now = utc_now().isoformat()
         # Restrictive default: unknown license cannot become commercial_allowed=True silently.
         comm = bool(data.get("commercial_allowed", False))
+        meta = dict(data.get("metadata") or {})
+        meta["safetensors_validation"] = {
+            "validation_state": summary.validation_state,
+            "inference_verified": False,
+            "tensor_count": summary.tensor_count,
+            "lora_pair_count": summary.lora_pair_count,
+            "ranks": summary.ranks,
+            "convention": summary.convention,
+            "dtypes": summary.dtypes,
+            "header_bytes": summary.header_bytes,
+            "header_metadata": summary.metadata,
+        }
         with self._lock, self.conn:
             self.conn.execute(
                 """
@@ -86,7 +137,7 @@ class LoraDatasetStore:
                     byte_size,
                     sha,
                     data["base_model_id"],
-                    data["base_architecture"],
+                    base_arch,
                     data.get("base_revision", "unpinned"),
                     json.dumps(data.get("trigger_tokens") or []),
                     float(data.get("recommended_strength", 0.8)),
@@ -95,12 +146,24 @@ class LoraDatasetStore:
                     data.get("dataset_id"),
                     data.get("character_id"),
                     data.get("project_id"),
-                    json.dumps(data.get("metadata") or {}),
+                    json.dumps(meta),
                     now,
                     now,
                 ),
             )
             return self.get_lora(lid)  # type: ignore[return-value]
+
+    def verify_lora_integrity(self, lora_id: str) -> tuple[bool, str]:
+        rec = self.get_lora(lora_id)
+        if not rec:
+            return False, "LoRA record not found."
+        fp = Path(rec["file_path"])
+        if not fp.exists() or fp.is_symlink():
+            return False, f"LoRA file missing or symlinked: {fp}"
+        actual = _sha256_file(fp)
+        if actual != rec["sha256"]:
+            return False, f"SHA-256 integrity mismatch (expected {rec['sha256'][:12]}, got {actual[:12]})."
+        return True, "OK"
 
     def get_lora(self, lora_id: str) -> dict[str, Any] | None:
         r = self.conn.execute("SELECT * FROM lora_adapters WHERE id = ?", (lora_id,)).fetchone()
@@ -188,14 +251,16 @@ class LoraDatasetStore:
         ip = Path(str(data["image_path"]))
         if not ip.exists():
             raise FileNotFoundError(f"Dataset image not found: {ip}")
+        # Never trust client-provided dimensions: decode PNG/JPEG header directly
+        real_w, real_h = _read_image_dimensions(ip)
         sha = _sha256_file(ip)
-        # Duplicate detection within the same dataset
+        # Duplicate detection across ALL splits in the same dataset (prevents eval leakage!)
         dup = self.conn.execute(
-            "SELECT id FROM character_dataset_items WHERE dataset_id = ? AND sha256 = ?",
+            "SELECT id, split FROM character_dataset_items WHERE dataset_id = ? AND sha256 = ?",
             (dataset_id, sha),
         ).fetchone()
         if dup:
-            raise ValueError(f"Duplicate image already exists in dataset (sha256={sha[:12]})")
+            raise ValueError(f"Duplicate image already exists in dataset split '{dup['split']}' (sha256={sha[:12]})")
         iid = new_id()
         now = utc_now().isoformat()
         with self._lock, self.conn:
@@ -212,8 +277,8 @@ class LoraDatasetStore:
                     data.get("asset_id"),
                     str(ip),
                     sha,
-                    int(data.get("width", 0)),
-                    int(data.get("height", 0)),
+                    real_w,
+                    real_h,
                     data.get("caption", ""),
                     split,
                     now,
@@ -281,6 +346,87 @@ class LoraDatasetStore:
             )
         return self.get_lora(lora_id)
 
+    def snapshot_dataset_version(self, dataset_id: str) -> dict[str, Any]:
+        """Persist an immutable snapshot manifest for the dataset's current version."""
+        ds = self.get_dataset(dataset_id)
+        if not ds:
+            raise ValueError(f"Dataset '{dataset_id}' not found")
+        items = self.list_dataset_items(dataset_id)
+        manifest = [
+            {
+                "id": it["id"],
+                "sha256": it["sha256"],
+                "image_path": it["image_path"],
+                "width": it["width"],
+                "height": it["height"],
+                "caption": it["caption"],
+                "split": it["split"],
+                "excluded": bool(it["excluded"]),
+            }
+            for it in items
+        ]
+        existing = self.conn.execute(
+            "SELECT * FROM character_dataset_versions WHERE dataset_id = ? AND version = ?",
+            (dataset_id, ds["version"]),
+        ).fetchone()
+        if existing:
+            out = dict(existing)
+            out["manifest"] = json.loads(out.pop("manifest_json"))
+            return out
+        vid = new_id()
+        now = utc_now().isoformat()
+        with self._lock, self.conn:
+            self.conn.execute(
+                """
+                INSERT INTO character_dataset_versions (
+                    id, dataset_id, version, trigger_token, rights_confirmed,
+                    commercial_allowed, manifest_json, item_count, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    vid,
+                    dataset_id,
+                    ds["version"],
+                    ds["trigger_token"],
+                    1 if ds["rights_confirmed"] else 0,
+                    1 if ds["commercial_allowed"] else 0,
+                    json.dumps(manifest),
+                    len(manifest),
+                    now,
+                ),
+            )
+        row = self.conn.execute("SELECT * FROM character_dataset_versions WHERE id = ?", (vid,)).fetchone()
+        assert row is not None
+        out = dict(row)
+        out["manifest"] = json.loads(out.pop("manifest_json"))
+        return out
+
+    def list_dataset_versions(self, dataset_id: str) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT * FROM character_dataset_versions WHERE dataset_id = ? ORDER BY version DESC",
+            (dataset_id,),
+        ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["manifest"] = json.loads(d.pop("manifest_json"))
+            out.append(d)
+        return out
+
+    def export_training_manifest(self, dataset_id: str, *, version: int | None = None) -> list[dict[str, Any]]:
+        """Export only non-excluded `train` items (excludes validation & held_out_eval to prevent leakage)."""
+        if version is not None:
+            row = self.conn.execute(
+                "SELECT manifest_json FROM character_dataset_versions WHERE dataset_id = ? AND version = ?",
+                (dataset_id, version),
+            ).fetchone()
+            if not row:
+                raise ValueError(f"Immutable dataset snapshot v{version} not found for '{dataset_id}'")
+            items = json.loads(row["manifest_json"])
+        else:
+            items = self.list_dataset_items(dataset_id)
+        return [it for it in items if it["split"] == "train" and not it.get("excluded")]
+
     def update_lora_assignment(
         self,
         lora_id: str,
@@ -312,3 +458,84 @@ class LoraDatasetStore:
                 ),
             )
         return self.get_lora(lora_id)
+
+    def snapshot_dataset_version(self, dataset_id: str) -> dict[str, Any]:
+        """Persist an immutable snapshot manifest for the dataset's current version."""
+        ds = self.get_dataset(dataset_id)
+        if not ds:
+            raise ValueError(f"Dataset '{dataset_id}' not found")
+        items = self.list_dataset_items(dataset_id)
+        manifest = [
+            {
+                "id": it["id"],
+                "sha256": it["sha256"],
+                "image_path": it["image_path"],
+                "width": it["width"],
+                "height": it["height"],
+                "caption": it["caption"],
+                "split": it["split"],
+                "excluded": bool(it["excluded"]),
+            }
+            for it in items
+        ]
+        existing = self.conn.execute(
+            "SELECT * FROM character_dataset_versions WHERE dataset_id = ? AND version = ?",
+            (dataset_id, ds["version"]),
+        ).fetchone()
+        if existing:
+            out = dict(existing)
+            out["manifest"] = json.loads(out.pop("manifest_json"))
+            return out
+        vid = new_id()
+        now = utc_now().isoformat()
+        with self._lock, self.conn:
+            self.conn.execute(
+                """
+                INSERT INTO character_dataset_versions (
+                    id, dataset_id, version, trigger_token, rights_confirmed,
+                    commercial_allowed, manifest_json, item_count, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    vid,
+                    dataset_id,
+                    ds["version"],
+                    ds["trigger_token"],
+                    1 if ds["rights_confirmed"] else 0,
+                    1 if ds["commercial_allowed"] else 0,
+                    json.dumps(manifest),
+                    len(manifest),
+                    now,
+                ),
+            )
+        row = self.conn.execute("SELECT * FROM character_dataset_versions WHERE id = ?", (vid,)).fetchone()
+        assert row is not None
+        out = dict(row)
+        out["manifest"] = json.loads(out.pop("manifest_json"))
+        return out
+
+    def list_dataset_versions(self, dataset_id: str) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT * FROM character_dataset_versions WHERE dataset_id = ? ORDER BY version DESC",
+            (dataset_id,),
+        ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["manifest"] = json.loads(d.pop("manifest_json"))
+            out.append(d)
+        return out
+
+    def export_training_manifest(self, dataset_id: str, *, version: int | None = None) -> list[dict[str, Any]]:
+        """Export only non-excluded `train` items (excludes validation & held_out_eval to prevent leakage)."""
+        if version is not None:
+            row = self.conn.execute(
+                "SELECT manifest_json FROM character_dataset_versions WHERE dataset_id = ? AND version = ?",
+                (dataset_id, version),
+            ).fetchone()
+            if not row:
+                raise ValueError(f"Immutable dataset snapshot v{version} not found for '{dataset_id}'")
+            items = json.loads(row["manifest_json"])
+        else:
+            items = self.list_dataset_items(dataset_id)
+        return [it for it in items if it["split"] == "train" and not it.get("excluded")]
