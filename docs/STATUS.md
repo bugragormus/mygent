@@ -1,0 +1,90 @@
+# Status — Local AI Creator Studio
+
+Son güncelleme: 2026-12-25  
+Aktif milestone: **M5 — Hardening** (tamamlandı; M0–M5 tamam, M6 dağıtım/imzalama Apple Developer kimliği gerektirir)
+
+## Cihaz ve Ortam Özeti
+| Bileşen | Değer | Durum |
+|---|---|---|
+| Cihaz | MacBook Pro (`Mac16,7`) · Apple M4 Pro (14 core: 10P/4E) | OK |
+| Bellek | 24 GB unified memory (macOS ile ortak) | OK |
+| İşletim sistemi | macOS 27.2.1 (`arm64`, Build `26B131`) | OK |
+| Boş disk | 85 Gi / 460 Gi (M0 başlangıcı: 95 Gi) | OK |
+| Xcode / Swift | Xcode 27.3 (`27C47`) · Swift 6.4.4 | OK |
+| Git | `2.54.0` (`git init` tamamlandı) | OK |
+| Homebrew | `7.0.21` | OK |
+| `uv` | `0.14.0` | OK |
+| `mflux` | `0.25.0` (Python 3.12, `mlx 0.32.5`, `mlx-metal 0.32.5`) | OK |
+
+## Milestone Durumu ve Kabul Kriterleri
+
+### M0 — Discovery
+- [x] **PASS** — Cihaz ortamı gerçek komutlarla ölçüldü.
+- [x] **PASS** — Upstream kaynaklar, lisanslar ve dosya boyutları doğrulandı.
+- [x] **PASS** — `AGENTS.md`, `docs/STATUS.md`, `docs/DECISIONS.md`, `docs/BENCHMARKS.md`, `.gitignore` ve repo iskeleti oluşturuldu.
+- [x] **PASS** — `git init` başlatıldı.
+
+### M1 — Inference POC
+- [x] **PASS** — `uv 0.14.0` ve Python 3.12 üzerinde `mflux 0.25.0` kuruldu.
+- [x] **PASS** — `mflux-community/z-image-turbo-mflux-q4` exact Hugging Face metadata doğrulandı (`sha=f427e257d8e6ffa03edd4d9ac554a05809da456c`, `5.50 GB`, `license:apache-2.0`).
+- [x] **PASS** — Tekrar çalıştırılabilir benchmark scripti ([scripts/benchmark_zimage.py](../scripts/benchmark_zimage.py)) yazıldı (`shell=False`, allowlist argümanları, RSS/swap/memory_pressure ölçümü).
+- [x] **PASS** — Z-Image Turbo 512×512 smoke test: gerçek PNG açıldı/incelendi (`307,709 B`, sidecar JSON mevcut, indirme dahil `74.68 s`, `generation_time_seconds: 21.85 s`).
+- [x] **PASS** — 512×512 (`avg 22.34 s`), 768×768 (`avg 48.21 s`) ve 1024×1024 (`avg 88.27 s`) 3'er deneme benchmark tamamlandı; OOM veya kritik memory pressure yok.
+- [ ] **SKIPPED (opsiyonel)** — ChatR Omni MLX 4-bit testi (ayrı onay ve lisans doğrulaması bekleniyor).
+
+### M2 — Core
+- [x] **PASS** — `backend/pyproject.toml` + `uv.lock` (CPython `3.12.16`, FastAPI, Pydantic v2, Uvicorn, pytest).
+- [x] **PASS** — SQLite WAL şeması v1 (Project, Character, ModelRecord, WorkflowRun, Job, Asset, Review, Approval, AgentConfig) ve migration.
+- [x] **PASS** — Güvenli dosya depolama (path traversal koruması + SHA-256 checksum).
+- [x] **PASS** — Model registry ve lisans gating (`z-image-turbo-q4`: `allowed`, `chatr-omni-2.1-mlx-4bit`: `unknown` → commercial export HTTP `403`).
+- [x] **PASS** — Tek ağır worker scheduler (`MfluxAdapter` `shell=False` + gerçek `terminate/kill` iptal + `MockAdapter` test-only + idempotency key + restart recovery).
+- [x] **PASS** — Loopback FastAPI (`127.0.0.1`), sabit zamanlı token doğrulaması, kısıtlı CORS, SSE `/events`, `GET /assets/{id}/file`.
+- [x] **PASS** — `STUDIO_RUN_REAL_MODEL_TESTS=1 uv run pytest -v`: **9 passed in 23.32s** (gerçek `MfluxAdapter` uçtan uca smoke test dahil).
+
+### M3 — Character & agents
+- [x] **PASS** — Deterministik workflow state machine (`plan → validate → generate → evaluate → retry [max 2] / manual`).
+- [x] **PASS** — Karakter profili bağlam enjeksiyonu + sentetik provenance etiketi + M1 `"smartphone photo"` literal tuzak düzeltmesi.
+- [x] **PASS** — API entegrasyonu: `POST /workflows/run`, `GET /workflows`, `GET /workflows/{id}`, `GET /assets/{id}/reviews`.
+- [x] **PASS** — Reviewer hatasında otomatik onay yok (`error-fallback` → `manual`); sahte kalite skoru üretilmiyor (`scores: null`).
+- [x] **PASS** — `uv run pytest -v`: **12 passed, 1 skipped, 0 failed** (`1.54 s`).
+- [x] **PASS** — Gerçek `mlx-lm 0.32.2` + `mlx-community/Qwen3-4B-4bit` smoke testi (`84.03 tok/s`, `2.552 GB peak`, 3 shot'lık geçerli JSON plan, `25 s` indirme dahil).
+- [x] **PASS** — Gerçek `mlx-vlm 0.8.6` + `mlx-community/Qwen2.5-VL-7B-Instruct-4bit` smoke testi (`53 s` indirme dahil, M1 gerçek PNG için geçerli `Review` JSON çıktısı).
+- [x] **PASS** — Subprocess-izole adaptörler: `backend/src/studio/adapters/mlx_agents.py` (`shell=False`, `--trust-remote-code` kapalı).
+
+### M4 — Native app
+- [x] **PASS** — `desktop/Package.swift` (Swift 6, macOS 14+ `NavigationSplitView` native SwiftUI app).
+- [x] **PASS** — Gerçek loopback API istemcisi (`APIClient.swift`: `127.0.0.1`/`localhost` zorunlu, Bearer token auth, typed decoding).
+- [x] **PASS** — MVP ekranları: Overview, Image Studio, Production, Characters, Models, Library (ticari export gating), Settings.
+- [x] **PASS** — `swift build` (`6.93 s`, 0 hata/uyarı) ve `swift test` (`2 passed, 0 failed`).
+- [ ] **NOT RUN** — UI üzerinden canlı uçtan uca üretim + export (backend açıkken manuel doğrulama).
+
+### M5 — Hardening
+- [x] **PASS** — 10 görsellik gerçek backend batch/soak testi ([scripts/soak_m5.py](../scripts/soak_m5.py)): **10/10 succeeded, 0 failed**, toplam `218.35 s` (`avg 21.84 s`), boş bellek `%53 → %55` (`min %51`), swap delta **`-24.0 MB`**.
+- [x] **PASS** — Tüm 10 asset için SHA-256 ve pozitif byte boyutu doğrulandı.
+- [x] **PASS** — Lisans ve provenance envanteri oluşturuldu ([docs/LICENSES.md](LICENSES.md)).
+- [x] **PASS** — Güvenlik testleri (`127.0.0.1` loopback, auth 401, commercial export 403, path traversal, `shell=False`, `--trust-remote-code` kapalı).
+
+### M6 — Distribution
+- [ ] **NOT RUN** — Python runtime paketleme, signing/notarization (Apple Developer credentials gerektirir) ve clean-Mac offline test.
+
+## Upstream Model ve Runtime Uyumluluk Tablosu
+| Rol | Aday Model / Repo | Runtime | Format | Disk Boyutu | Lisans | Commercial Status | Doğrulama Durumu |
+|---|---|---|---|---|---|---|---|
+| Görsel üretim (varsayılan) | `mflux-community/z-image-turbo-mflux-q4` (`sha=f427e257...`) | `mflux 0.25.0` (Apache-2.0) | safetensors (MLX Q4) | **5.50 GB** *(HF API doğrulandı)* | Apache-2.0 | `allowed` | **PASS** (512/768/1024 benchmarked) |
+| Görsel üretim (yüksek kalite aday) | `mflux-community/z-image-turbo-mflux-q6` (`sha=d7afd595...`) | `mflux 0.25.0` | safetensors (MLX Q6) | **7.87 GB** *(HF API doğrulandı)* | Apache-2.0 | `allowed` | Test edilmedi |
+| Görsel üretim (alternatif, deneysel) | `VisualInference/ChatR-Omni-Image-2.1-Uncensored-MLX-4bit` | `mflux` / MLX | MLX 4-bit | ~10.6 GB (4-bit transformer) | Doğrulanmadı | `unknown` (`research-only`) | Ayrı onay gerekli |
+| Düzenleme | FLUX.2 Klein 4B | `mflux` | safetensors (MLX) | Q4: ~4.6–5 GB | Apache-2.0 (4B) | `allowed` | Test edilmedi |
+| Planlama | `mlx-community/Qwen3-4B-4bit` (`sha=4dcb3d10...`) | `mlx-lm 0.32.2` (MIT) | safetensors (MLX Q4) | **2.12 GB** *(HF API doğrulandı)* | Apache-2.0 | `allowed` | **PASS** (`84.03 tok/s`, `2.552 GB peak`) |
+| Görsel değerlendirme | `mlx-community/Qwen2.5-VL-7B-Instruct-4bit` (`sha=fdcc572e...`) | `mlx-vlm 0.8.6` (MIT) | safetensors (MLX Q4) | **5.27 GB** *(HF API doğrulandı)* | Apache-2.0 | `allowed` | **PASS** (gerçek PNG JSON review) |
+| Reward (opsiyonel) | `prithivMLmods/PhotoAgent-UGC-Reward-7B-GGUF` | `llama.cpp` (`llama-mtmd-cli`, MIT) | GGUF + `mmproj` | `Q4_K_M`: ~4.68 GB + `mmproj-q8_0`: ~0.86 GB | MIT | `unknown` | M3 |
+
+## Açık Riskler
+1. **ChatR lisansı belirsiz:** Ticari kullanım doğrulanana kadar `research-only` kalacak ve commercial export kapalı tutulacak.
+2. **MLX peak GPU bellek ölçümü:** `peak_rss_mb` yalnızca process RSS ölçer; M2/M5'te MLX Python API üzerinden `mlx.core.get_peak_memory()` ölçümü worker içine eklenecek.
+3. **Disk alanı (88 Gi boş):** Birden fazla büyük model eklenmeden önce disk kontrolü (admission check) M2'de uygulanacak.
+
+## Sonraki Adım
+M2 kabul kriterleri karşılandı (**9/9 test PASS**, gerçek `MfluxAdapter` uçtan uca doğrulandı). Kullanıcı onayıyla **M3 — Character & agents** aşamasına geçilecek:
+- `mlx-lm` (planlama / prompt revision) ve `mlx-vlm` (görsel değerlendirme) aday modellerinin boyut/lisans kontrolü ve indirme onayı
+- Deterministik state graph (`plan → validate → generate → evaluate → retry (max 2) / human approval`)
+- Bir brief'ten en az 3 farklı shot üretimi ve gerçek VLM değerlendirmesi + provenance.

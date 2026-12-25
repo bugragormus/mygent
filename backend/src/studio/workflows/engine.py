@@ -1,0 +1,216 @@
+"""Deterministic workflow state machine: plan -> validate -> generate -> evaluate -> retry/manual."""
+
+from __future__ import annotations
+
+import threading
+import time
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from studio.agents.roles import (
+    ManualFallbackReviewer,
+    PlannerProtocol,
+    ProductionPlan,
+    ReviewerProtocol,
+    RuleBasedPlanner,
+    build_generation_request,
+)
+from studio.domain.models import (
+    Character,
+    JobStatus,
+    Review,
+    ReviewVerdict,
+    WorkflowRun,
+)
+from studio.scheduler.runner import Scheduler
+from studio.storage.repository import Repository
+
+
+class WorkflowRunRequest(BaseModel):
+    brief: str = Field(min_length=3, max_length=2000)
+    model_id: str = "z-image-turbo-q4"
+    shot_count: int = Field(default=3, ge=1, le=8)
+    max_retries: int = Field(default=2, ge=0, le=2)
+    width: int = Field(default=512, ge=256, le=2048)
+    height: int = Field(default=512, ge=256, le=2048)
+    base_seed: int = Field(default=42, ge=0)
+    character_id: str | None = None
+    project_id: str | None = None
+
+
+class WorkflowEngine:
+    """Runs bounded, deterministic multi-shot campaigns with human approval gating."""
+
+    def __init__(
+        self,
+        repo: Repository,
+        scheduler: Scheduler,
+        *,
+        planner: PlannerProtocol | None = None,
+        reviewer: ReviewerProtocol | None = None,
+        job_timeout_s: float = 180.0,
+    ) -> None:
+        self.repo = repo
+        self.scheduler = scheduler
+        self.planner: PlannerProtocol = planner or RuleBasedPlanner()
+        self.reviewer: ReviewerProtocol = reviewer or ManualFallbackReviewer()
+        self.job_timeout_s = job_timeout_s
+
+    def execute(
+        self,
+        req: WorkflowRunRequest,
+        *,
+        cancel_event: threading.Event | None = None,
+    ) -> dict[str, Any]:
+        character: Character | None = None
+        if req.character_id:
+            chars = {c.id: c for c in self.repo.list_characters()}
+            character = chars.get(req.character_id)
+            if character is None:
+                raise ValueError(f"Character '{req.character_id}' not found")
+
+        plan: ProductionPlan = self.planner.plan(
+            req.brief,
+            model_id=req.model_id,
+            shot_count=req.shot_count,
+            character=character,
+            base_seed=req.base_seed,
+            width=req.width,
+            height=req.height,
+        )
+
+        run = self.repo.create_workflow_run(
+            WorkflowRun(
+                project_id=req.project_id,
+                character_id=req.character_id,
+                brief=req.brief,
+                status="running",
+                retry_count=0,
+                max_retries=min(req.max_retries, 2),
+                plan=plan.model_dump(mode="json"),
+            )
+        )
+
+        shot_outcomes: list[dict[str, Any]] = []
+        total_retries = 0
+        final_status = "awaiting_human_review"
+
+        for shot in plan.shots:
+            if cancel_event and cancel_event.is_set():
+                final_status = "cancelled"
+                break
+
+            prompt = shot.prompt
+            outcome: dict[str, Any] = {
+                "shot_index": shot.index,
+                "title": shot.title,
+                "attempts": [],
+                "verdict": ReviewVerdict.MANUAL.value,
+                "asset_id": None,
+            }
+
+            for attempt in range(run.max_retries + 1):
+                if cancel_event and cancel_event.is_set():
+                    final_status = "cancelled"
+                    break
+
+                gen_req = build_generation_request(
+                    plan,
+                    shot,
+                    workflow_run_id=run.id,
+                    prompt_override=prompt,
+                    seed_offset=attempt * 100,
+                    idempotency_key=f"{run.id}-shot{shot.index}-att{attempt}",
+                )
+                job, _ = self.scheduler.enqueue_generation(gen_req)
+                finished = self._wait_for_job(job.id, cancel_event=cancel_event)
+
+                if finished.status != JobStatus.SUCCEEDED or not finished.asset_id:
+                    outcome["attempts"].append(
+                        {
+                            "attempt": attempt,
+                            "job_id": finished.id,
+                            "status": finished.status.value,
+                            "error_code": finished.error_code,
+                        }
+                    )
+                    outcome["verdict"] = ReviewVerdict.MANUAL.value
+                    break
+
+                asset = self.repo.get_asset(finished.asset_id)
+                assert asset is not None
+                try:
+                    review = self.reviewer.evaluate(
+                        req.brief, shot, asset, character=character
+                    )
+                except Exception as exc:
+                    # Never auto-approve on reviewer failure.
+                    review = Review(
+                        asset_id=asset.id,
+                        verdict=ReviewVerdict.MANUAL,
+                        issues=[f"Reviewer failed: {exc}"],
+                        evidence=[],
+                        suggested_changes=[],
+                        scores=None,
+                        reviewer_model="error-fallback",
+                    )
+                self.repo.create_review(review)
+
+                outcome["attempts"].append(
+                    {
+                        "attempt": attempt,
+                        "job_id": finished.id,
+                        "asset_id": asset.id,
+                        "verdict": review.verdict.value,
+                        "reviewer_model": review.reviewer_model,
+                    }
+                )
+                outcome["asset_id"] = asset.id
+                outcome["verdict"] = review.verdict.value
+
+                if review.verdict == ReviewVerdict.RETRY and attempt < run.max_retries:
+                    total_retries += 1
+                    prompt = self.planner.revise_prompt(shot, review, attempt + 1)
+                    continue
+                # Either PASS (still goes to human review), MANUAL, or retry cap hit.
+                break
+
+            shot_outcomes.append(outcome)
+
+        updated = self.repo.update_workflow_run(
+            run.id,
+            status=final_status,
+            retry_count=total_retries,
+        )
+        return {
+            "workflow_run": (updated or run).model_dump(mode="json"),
+            "plan": plan.model_dump(mode="json"),
+            "shots": shot_outcomes,
+        }
+
+    def _wait_for_job(
+        self,
+        job_id: str,
+        *,
+        cancel_event: threading.Event | None = None,
+    ):
+        terminal = {
+            JobStatus.SUCCEEDED,
+            JobStatus.FAILED,
+            JobStatus.CANCELLED,
+            JobStatus.INTERRUPTED,
+        }
+        deadline = time.monotonic() + self.job_timeout_s
+        while time.monotonic() < deadline:
+            if cancel_event and cancel_event.is_set():
+                self.scheduler.cancel_job(job_id)
+            job = self.repo.get_job(job_id)
+            if job and job.status in terminal:
+                return job
+            time.sleep(0.05)
+        self.scheduler.cancel_job(job_id)
+        job = self.repo.get_job(job_id)
+        if job is None:
+            raise RuntimeError(f"Job '{job_id}' vanished while waiting")
+        return job

@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# macOS / Xcode / SwiftPM
+.DS_Store
+DerivedData/
+*.xcuserdata/
+desktop/.build/
+.swiftpm/
+
+# Runtime data, models, generated outputs
+models/
+outputs/
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.*
+!.env.example

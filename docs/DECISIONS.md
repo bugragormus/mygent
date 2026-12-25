@@ -1,0 +1,31 @@
+# Architectural Decisions — Local AI Creator Studio
+
+## ADR-001: Python ve Bağımlılık Yönetimi (`uv`, Python 3.11/3.12)
+- **Tarih:** 2026-12-25
+- **Durum:** Önerildi (kurulum onayı bekleniyor)
+- **Bağlam:** Sistemdeki Python `3.9.6`. `mlx-lm` ve modern `mlx` paketleri Python >= 3.11 istiyor; `mlx-vlm` >= 3.10.
+- **Karar:** `uv` ile izole Python 3.12 ortamı ve `backend/uv.lock` lockfile kullanılacak. Sistem Python'u değiştirilmeyecek.
+
+## ADR-002: İlk Görsel Üretim Adayı (Z-Image Turbo Q4 via MFLUX)
+- **Tarih:** 2026-12-25
+- **Durum:** Kabul edildi ve doğrulandı (M1 PASS)
+- **Bağlam:** `mflux-community/z-image-turbo-mflux-q4` (`sha=f427e257d8e6ffa03edd4d9ac554a05809da456c`) Apache-2.0 lisanslıdır ve exact HF API boyutu **5.50 GB**'dır (Q6: 7.87 GB).
+- **Karar:** 24 GB unified memory üzerinde güvenli çalışma payı için varsayılan M1/MVP modeli olarak Q4 seçildi; 512/768/1024 benchmark'larının tamamı OOM veya kritik memory pressure olmadan geçti. Q6 ileride kalite karşılaştırması için opsiyonel tutulabilir.
+
+## ADR-003: ChatR Omni MLX 4-bit Lisans ve İzolasyon Politikası
+- **Tarih:** 2026-12-25
+- **Durum:** Kabul edildi
+- **Bağlam:** `VisualInference/ChatR-Omni-Image-2.1-Uncensored-MLX-4bit` yaklaşık 10.6 GB (4-bit transformer) ve community porttur (`chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized` #14). Ticari lisans şartları henüz net doğrulanmamıştır.
+- **Karar:** Model `commercial_status: unknown` / `research-only` olarak işaretlenecek, commercial export kapalı tutulacak ve M1'de yalnızca ayrı kullanıcı onayıyla test edilecektir.
+
+## ADR-004: PhotoAgent UGC Reward 7B GGUF
+- **Tarih:** 2026-12-25
+- **Durum:** Ertelendi (M3)
+- **Bağlam:** `prithivMLmods/PhotoAgent-UGC-Reward-7B-GGUF`, `Qwen2.5-VL-7B-Instruct` tabanlıdır ve `llama.cpp` (`llama-mtmd-cli`) ile hem ana GGUF hem de `mmproj` dosyasını gerektirir.
+- **Karar:** M0/M1 kapsamı dışında tutulacak. M3'te çalışmazsa `mlx-vlm` uyumlu küçük VLM fallback olarak kullanılacak.
+
+## ADR-005: Tek Ağır Inference Worker
+- **Tarih:** 2026-12-25
+- **Durum:** Kabul edildi (Master Guide)
+- **Bağlam:** 24 GB unified memory OS ile paylaşılıyor.
+- **Karar:** Aynı anda yalnızca tek ağır inference worker çalışacak; iş bitince gerekirse subprocess sonlandırılarak bellek gerçekten geri kazanılacak.

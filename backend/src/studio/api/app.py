@@ -1,0 +1,397 @@
+"""FastAPI loopback application with token auth, restricted CORS, and SSE."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import secrets
+import subprocess
+import threading
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel
+
+from studio import __version__
+from studio.adapters.base import ImageAdapter
+from studio.adapters.mflux import MfluxAdapter
+from studio.adapters.mlx_agents import MlxLmPlanner, MlxVlmReviewer
+from studio.adapters.mock import MockAdapter
+from studio.agents.roles import PlannerProtocol, ReviewerProtocol
+from studio.config import Settings
+from studio.domain.models import (
+    Approval,
+    Character,
+    CommercialStatus,
+    GenerationRequest,
+)
+from studio.scheduler.runner import AdmissionError, EventHub, Scheduler, free_disk_gb
+from studio.storage.assets import PathSecurityError, safe_resolve
+from studio.storage.repository import Repository
+from studio.workflows.engine import WorkflowEngine, WorkflowRunRequest
+
+
+class ApproveRequest(BaseModel):
+    approved: bool = True
+    commercial_export_requested: bool = False
+    note: str = ""
+
+
+class CreateCharacterRequest(BaseModel):
+    name: str
+    consent_note: str = "Fictional synthetic character"
+    appearance: str = ""
+    style: str = ""
+    reference_asset_ids: list[str] = []
+
+
+def _memory_free_pct() -> int | None:
+    try:
+        proc = subprocess.run(
+            ["memory_pressure"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return None
+        match = re.search(r"System-wide memory free percentage:\s*([0-9]+)%", proc.stdout)
+        return int(match.group(1)) if match else None
+    except Exception:
+        return None
+
+
+def _build_adapter(settings: Settings) -> ImageAdapter:
+    if settings.worker_mode == "mock":
+        return MockAdapter()
+    return MfluxAdapter()
+
+
+def create_app(
+    settings: Settings | None = None,
+    adapter: ImageAdapter | None = None,
+    planner: PlannerProtocol | None = None,
+    reviewer: ReviewerProtocol | None = None,
+) -> FastAPI:
+    cfg = settings or Settings()
+    cfg.ensure_dirs()
+    repo = Repository(cfg.db_path)
+    events = EventHub()
+    chosen_adapter = adapter or _build_adapter(cfg)
+    chosen_planner = planner or (MlxLmPlanner() if cfg.agent_mode == "mlx" else None)
+    chosen_reviewer = reviewer or (
+        MlxVlmReviewer(assets_dir=cfg.assets_dir) if cfg.agent_mode == "mlx" else None
+    )
+    scheduler = Scheduler(cfg, repo, chosen_adapter, events)
+    workflow_engine = WorkflowEngine(
+        repo, scheduler, planner=chosen_planner, reviewer=chosen_reviewer
+    )
+    workflow_lock = threading.Lock()
+    active_workflow_cancel: dict[str, threading.Event] = {}
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        scheduler.start()
+        try:
+            yield
+        finally:
+            scheduler.stop()
+            repo.close()
+
+    app = FastAPI(
+        title="Local AI Creator Studio API",
+        version=__version__,
+        lifespan=lifespan,
+    )
+    app.state.settings = cfg
+    app.state.repo = repo
+    app.state.events = events
+    app.state.scheduler = scheduler
+    app.state.adapter = chosen_adapter
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Authorization", "X-Studio-Token", "Content-Type"],
+    )
+
+    def require_auth(
+        authorization: str | None = Header(default=None),
+        x_studio_token: str | None = Header(default=None),
+    ) -> None:
+        token: str | None = None
+        if authorization and authorization.startswith("Bearer "):
+            token = authorization[7:].strip()
+        elif x_studio_token:
+            token = x_studio_token.strip()
+        if not token or not secrets.compare_digest(token, cfg.session_token):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or missing session token",
+            )
+
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "version": __version__,
+            "schema_version": repo.schema_version,
+        }
+
+    @app.get("/system", dependencies=[Depends(require_auth)])
+    def system_info() -> dict[str, Any]:
+        return {
+            "version": __version__,
+            "worker_mode": cfg.worker_mode,
+            "agent_mode": cfg.agent_mode,
+            "runtime_available": chosen_adapter.probe(),
+            "capabilities": sorted(chosen_adapter.capabilities()),
+            "free_disk_gb": round(free_disk_gb(cfg.assets_dir), 2),
+            "min_free_disk_gb": cfg.min_free_disk_gb,
+            "memory_free_pct": _memory_free_pct(),
+        }
+
+    @app.get("/models", dependencies=[Depends(require_auth)])
+    def list_models() -> list[dict[str, Any]]:
+        return [m.model_dump(mode="json") for m in repo.list_models()]
+
+    @app.get("/jobs", dependencies=[Depends(require_auth)])
+    def list_jobs(limit: int = 50) -> list[dict[str, Any]]:
+        bounded = max(1, min(limit, 200))
+        return [j.model_dump(mode="json") for j in repo.list_jobs(bounded)]
+
+    @app.get("/jobs/{job_id}", dependencies=[Depends(require_auth)])
+    def get_job(job_id: str) -> dict[str, Any]:
+        job = repo.get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return job.model_dump(mode="json")
+
+    @app.post("/jobs/generate", dependencies=[Depends(require_auth)], status_code=202)
+    def generate(req: GenerationRequest) -> dict[str, Any]:
+        try:
+            job, created = scheduler.enqueue_generation(req)
+        except AdmissionError as exc:
+            http_status = 507 if exc.code == "DISK_FULL" else 400
+            raise HTTPException(
+                status_code=http_status,
+                detail={"code": exc.code, "message": exc.message},
+            ) from exc
+        return {"job": job.model_dump(mode="json"), "created": created}
+
+    @app.post("/jobs/{job_id}/cancel", dependencies=[Depends(require_auth)])
+    def cancel_job(job_id: str) -> dict[str, Any]:
+        job = scheduler.cancel_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return job.model_dump(mode="json")
+
+    @app.post("/jobs/{job_id}/resume", dependencies=[Depends(require_auth)])
+    def resume_job(job_id: str) -> dict[str, Any]:
+        try:
+            job = scheduler.resume_job(job_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return job.model_dump(mode="json")
+
+    @app.get("/assets", dependencies=[Depends(require_auth)])
+    def list_assets(limit: int = 100) -> list[dict[str, Any]]:
+        bounded = max(1, min(limit, 500))
+        return [a.model_dump(mode="json") for a in repo.list_assets(bounded)]
+
+    @app.get("/assets/{asset_id}", dependencies=[Depends(require_auth)])
+    def get_asset(asset_id: str) -> dict[str, Any]:
+        asset = repo.get_asset(asset_id)
+        if not asset:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        return asset.model_dump(mode="json")
+
+    @app.get("/assets/{asset_id}/file", dependencies=[Depends(require_auth)])
+    def get_asset_file(asset_id: str) -> FileResponse:
+        asset = repo.get_asset(asset_id)
+        if not asset:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        try:
+            path = safe_resolve(cfg.assets_dir, asset.relative_path)
+        except PathSecurityError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not path.exists():
+            raise HTTPException(status_code=404, detail="Asset file missing on disk")
+        return FileResponse(path, media_type="image/png", filename=f"{asset.id}.png")
+
+    @app.post("/assets/{asset_id}/approve", dependencies=[Depends(require_auth)])
+    def approve_asset(asset_id: str, body: ApproveRequest) -> dict[str, Any]:
+        asset = repo.get_asset(asset_id)
+        if not asset:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        if (
+            body.commercial_export_requested
+            and asset.commercial_status != CommercialStatus.ALLOWED
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "code": "COMMERCIAL_EXPORT_BLOCKED",
+                    "message": (
+                        f"Asset commercial status is '{asset.commercial_status.value}'; "
+                        "commercial export is blocked."
+                    ),
+                },
+            )
+        approval = repo.record_approval(
+            Approval(
+                asset_id=asset_id,
+                approved=body.approved,
+                commercial_export_requested=body.commercial_export_requested,
+                note=body.note,
+            )
+        )
+        events.publish("asset_approved", approval.model_dump(mode="json"))
+        return approval.model_dump(mode="json")
+
+    @app.get("/characters", dependencies=[Depends(require_auth)])
+    def list_characters() -> list[dict[str, Any]]:
+        return [c.model_dump(mode="json") for c in repo.list_characters()]
+
+    @app.post("/characters", dependencies=[Depends(require_auth)], status_code=201)
+    def create_character(body: CreateCharacterRequest) -> dict[str, Any]:
+        char = repo.create_character(
+            Character(
+                name=body.name,
+                is_synthetic=True,
+                consent_note=body.consent_note,
+                appearance=body.appearance,
+                style=body.style,
+                reference_asset_ids=body.reference_asset_ids,
+            )
+        )
+        return char.model_dump(mode="json")
+
+    @app.get("/assets/{asset_id}/reviews", dependencies=[Depends(require_auth)])
+    def list_asset_reviews(asset_id: str) -> list[dict[str, Any]]:
+        if not repo.get_asset(asset_id):
+            raise HTTPException(status_code=404, detail="Asset not found")
+        return [r.model_dump(mode="json") for r in repo.list_reviews_for_asset(asset_id)]
+
+    @app.delete("/assets/{asset_id}", dependencies=[Depends(require_auth)])
+    def delete_asset(asset_id: str) -> dict[str, Any]:
+        deleted = repo.delete_asset(asset_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        try:
+            path = safe_resolve(cfg.assets_dir, deleted.relative_path)
+            if path.exists():
+                path.unlink(missing_ok=True)
+        except PathSecurityError:
+            pass
+        events.publish("asset_deleted", {"id": asset_id})
+        return {"deleted": True, "id": asset_id}
+
+    @app.delete("/jobs/{job_id}", dependencies=[Depends(require_auth)])
+    def delete_job(job_id: str) -> dict[str, Any]:
+        job = repo.get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found")
+        if job.status.value == "running":
+            raise HTTPException(
+                status_code=409,
+                detail="Cannot delete a running job. Cancel it first.",
+            )
+        repo.delete_job(job_id)
+        return {"deleted": True, "id": job_id}
+
+    @app.get("/workflows", dependencies=[Depends(require_auth)])
+    def list_workflows(limit: int = 50) -> list[dict[str, Any]]:
+        bounded = max(1, min(limit, 200))
+        return [w.model_dump(mode="json") for w in repo.list_workflow_runs(bounded)]
+
+    @app.get("/workflows/{run_id}", dependencies=[Depends(require_auth)])
+    def get_workflow(run_id: str) -> dict[str, Any]:
+        run = repo.get_workflow_run(run_id)
+        if not run:
+            raise HTTPException(status_code=404, detail="Workflow run not found")
+        return run.model_dump(mode="json")
+
+    @app.post("/workflows/{run_id}/cancel", dependencies=[Depends(require_auth)])
+    def cancel_workflow(run_id: str) -> dict[str, Any]:
+        run = repo.get_workflow_run(run_id)
+        if not run:
+            raise HTTPException(status_code=404, detail="Workflow run not found")
+        with workflow_lock:
+            evt = active_workflow_cancel.get(run_id) or active_workflow_cancel.get("__pending__")
+            if evt is not None:
+                evt.set()
+        for j in repo.list_jobs(limit=200):
+            if j.workflow_run_id == run_id and j.status.value in {"queued", "running"}:
+                scheduler.cancel_job(j.id)
+        updated = repo.update_workflow_run(run_id, status="cancelled", retry_count=run.retry_count)
+        return (updated or run).model_dump(mode="json")
+
+    @app.delete("/workflows/{run_id}", dependencies=[Depends(require_auth)])
+    def delete_workflow(run_id: str) -> dict[str, Any]:
+        run = repo.get_workflow_run(run_id)
+        if not run:
+            raise HTTPException(status_code=404, detail="Workflow run not found")
+        with workflow_lock:
+            if run_id in active_workflow_cancel:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Cannot delete an active workflow. Cancel it first.",
+                )
+        repo.delete_workflow_run(run_id)
+        return {"deleted": True, "id": run_id}
+
+    @app.post("/workflows/run", dependencies=[Depends(require_auth)])
+    def run_workflow(body: WorkflowRunRequest) -> dict[str, Any]:
+        with workflow_lock:
+            if active_workflow_cancel:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "WORKFLOW_BUSY",
+                        "message": "Another workflow is already running. Cancel it or wait for it to finish.",
+                    },
+                )
+            cancel_evt = threading.Event()
+            active_workflow_cancel["__pending__"] = cancel_evt
+        try:
+            result = workflow_engine.execute(body, cancel_event=cancel_evt)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        finally:
+            with workflow_lock:
+                active_workflow_cancel.pop("__pending__", None)
+        events.publish("workflow_completed", result["workflow_run"])
+        return result
+
+    @app.get("/events", dependencies=[Depends(require_auth)])
+    async def event_stream(request: Request) -> StreamingResponse:
+        sub = events.subscribe()
+        _, queue = sub
+
+        async def gen():
+            try:
+                yield "event: connected\ndata: {}\n\n"
+                while True:
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        evt = await asyncio.wait_for(queue.get(), timeout=15.0)
+                        yield f"event: {evt['type']}\ndata: {json.dumps(evt['data'])}\n\n"
+                    except asyncio.TimeoutError:
+                        yield ": keepalive\n\n"
+            finally:
+                events.unsubscribe(sub)
+
+        return StreamingResponse(gen(), media_type="text/event-stream")
+
+    return app

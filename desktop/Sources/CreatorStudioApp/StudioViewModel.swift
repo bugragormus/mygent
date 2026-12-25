@@ -1,0 +1,263 @@
+import AppKit
+import Foundation
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor
+public final class StudioViewModel: ObservableObject {
+    @Published public var serverURL: String = "http://127.0.0.1:8765"
+    @Published public var sessionToken: String = ""
+
+    @Published public var isConnected: Bool = false
+    @Published public var isLoading: Bool = false
+    @Published public var isGenerating: Bool = false
+    @Published public var isRunningWorkflow: Bool = false
+    @Published public var statusMessage: String = "Offline — configure loopback URL & token in Settings."
+    @Published public var errorMessage: String?
+
+    private var pollTask: Task<Void, Never>?
+
+    @Published public var systemInfo: SystemInfo?
+    @Published public var models: [ModelRecord] = []
+    @Published public var jobs: [JobRecord] = []
+    @Published public var assets: [AssetRecord] = []
+    @Published public var characters: [CharacterRecord] = []
+    @Published public var workflows: [WorkflowRunRecord] = []
+    @Published public var reviewsByAsset: [String: [ReviewRecord]] = [:]
+    @Published public var previewImage: NSImage?
+
+    // Image Studio inputs
+    @Published public var prompt: String = "A ceramic coffee mug on a wooden table, soft natural window light"
+    @Published public var selectedModelID: String = "z-image-turbo-q4"
+    @Published public var width: Int = 512
+    @Published public var height: Int = 512
+    @Published public var steps: Int = 9
+    @Published public var seed: Int = 42
+
+    // Production inputs
+    @Published public var brief: String = "Minimalist artisan ceramic coffee mug campaign"
+    @Published public var shotCount: Int = 3
+    @Published public var selectedCharacterID: String?
+
+    public init() {}
+
+    public func refreshAll() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let info = try await client.systemInfo()
+            async let modelsTask = client.listModels()
+            async let jobsTask = client.listJobs()
+            async let assetsTask = client.listAssets()
+            async let charsTask = client.listCharacters()
+            async let workflowsTask = client.listWorkflows()
+
+            self.systemInfo = info
+            self.models = try await modelsTask
+            self.jobs = try await jobsTask
+            self.assets = try await assetsTask
+            self.characters = try await charsTask
+            self.workflows = try await workflowsTask
+            self.isConnected = true
+            self.statusMessage = "Connected (v\(info.version), \(info.workerMode))"
+        } catch {
+            self.isConnected = false
+            self.errorMessage = error.localizedDescription
+            self.statusMessage = "Disconnected"
+        }
+    }
+
+    public func generateImage() async {
+        guard !isGenerating else { return }
+        isGenerating = true
+        errorMessage = nil
+        statusMessage = "Submitting generation job…"
+        defer { isGenerating = false }
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let env = try await client.enqueueGeneration(
+                GenerateRequestBody(
+                    modelID: selectedModelID,
+                    prompt: prompt,
+                    width: width,
+                    height: height,
+                    steps: steps,
+                    seed: seed
+                )
+            )
+            // Insert immediately so user sees feedback without waiting for refresh round-trip.
+            if !jobs.contains(where: { $0.id == env.job.id }) {
+                jobs.insert(env.job, at: 0)
+            }
+            statusMessage = "Queued job \(env.job.id.prefix(8))… running in background"
+            startPollingIfNeeded()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func cancelJob(_ jobID: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            _ = try await client.cancelJob(jobID: jobID)
+            statusMessage = "Cancelled job \(jobID.prefix(8))"
+            await refreshAll()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func deleteJob(_ jobID: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            try await client.deleteJob(jobID: jobID)
+            jobs.removeAll { $0.id == jobID }
+            statusMessage = "Deleted job \(jobID.prefix(8))"
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func deleteAsset(_ assetID: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            try await client.deleteAsset(assetID: assetID)
+            assets.removeAll { $0.id == assetID }
+            reviewsByAsset.removeValue(forKey: assetID)
+            statusMessage = "Deleted asset \(assetID.prefix(8))"
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func cancelWorkflow(_ runID: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            try await client.cancelWorkflow(runID: runID)
+            statusMessage = "Stop requested for workflow \(runID.prefix(8))"
+            await refreshAll()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func deleteWorkflow(_ runID: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            try await client.deleteWorkflow(runID: runID)
+            workflows.removeAll { $0.id == runID }
+            statusMessage = "Deleted workflow \(runID.prefix(8))"
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func startPollingIfNeeded() {
+        pollTask?.cancel()
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard let self else { return }
+                await self.refreshAll()
+                let hasActive = self.jobs.contains { $0.status == "queued" || $0.status == "running" }
+                    || self.workflows.contains { $0.status == "running" || $0.status == "planned" }
+                if !hasActive && !self.isRunningWorkflow {
+                    break
+                }
+            }
+        }
+    }
+
+    public func loadPreview(for assetID: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let data = try await client.fetchAssetBytes(assetID: assetID)
+            self.previewImage = NSImage(data: data)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func approveAsset(_ assetID: String, commercialExport: Bool) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            try await client.approveAsset(assetID: assetID, approved: true, commercialExport: commercialExport)
+            statusMessage = commercialExport ? "Approved for commercial export" : "Approved (internal)"
+            await refreshAll()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func loadReviews(for assetID: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let items = try await client.listReviews(assetID: assetID)
+            reviewsByAsset[assetID] = items
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func exportAsset(_ asset: AssetRecord) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let data = try await client.fetchAssetBytes(assetID: asset.id)
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = "studio_\(asset.id.prefix(8))_seed\(asset.seed).png"
+            panel.allowedContentTypes = [.png]
+            if panel.runModal() == .OK, let url = panel.url {
+                try data.write(to: url, options: .atomic)
+                statusMessage = "Exported PNG to \(url.lastPathComponent)"
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func createCharacter(name: String, appearance: String, style: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            _ = try await client.createCharacter(name: name, appearance: appearance, style: style)
+            await refreshAll()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func runWorkflow() async {
+        guard !isRunningWorkflow else { return }
+        isRunningWorkflow = true
+        errorMessage = nil
+        statusMessage = "Running campaign workflow (planner → generate → VLM review)…"
+        startPollingIfNeeded()
+        defer { isRunningWorkflow = false }
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            try await client.runWorkflow(
+                WorkflowRunRequestBody(
+                    brief: brief,
+                    modelID: selectedModelID,
+                    shotCount: shotCount,
+                    characterID: selectedCharacterID
+                )
+            )
+            statusMessage = "Workflow completed — awaiting human review"
+            await refreshAll()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}

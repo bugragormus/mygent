@@ -1,0 +1,34 @@
+# Benchmarks — Local AI Creator Studio
+
+Son güncelleme: 2026-12-25  
+Cihaz: MacBook Pro (`Mac16,7`) · Apple M4 Pro (14 core) · 24 GB Unified Memory · macOS 27.2.1 (`arm64`)  
+Araç: `mflux 0.25.0` · `mlx 0.32.5` · `mlx-metal 0.32.5` · `uv 0.14.0` · Python `3.12`  
+Model: `mflux-community/z-image-turbo-mflux-q4` (SHA: `f427e257d8e6ffa03edd4d9ac554a05809da456c`, Apache-2.0, **5.50 GB**)  
+Script: [benchmark_zimage.py](../scripts/benchmark_zimage.py) (`--mlx-cache-limit-gb 12 --make-conf`, `shell=False`)
+
+## Konfigürasyon
+- **Prompt:** `"A ceramic coffee mug on a wooden table, natural window light, smartphone photo"`
+- **Seed:** `42`
+- **Steps:** `9`
+- **Deneme sayısı:** İlk indirme smoke testi (`1`) + her çözünürlükte `3` ayrı subprocess denemesi.
+- **Not:** `peak_rss_mb` `/usr/bin/time -l` çıktısından byte cinsinden okundu. `swap_delta_mb` `sysctl vm.swapusage` farkıdır. MLX ayrı peak API'si CLI üzerinden raporlanmadığından `NOT MEASURED` olarak bırakılmıştır.
+
+## Gerçek Sonuç Tablosu
+| Test | Çözünürlük | Run 1 (s) | Run 2 (s) | Run 3 (s) | Ortalama (s) | Peak RSS (MB) | Swap Delta (MB) | Free Mem After (%) | Çıktı Boyutu (B) | Sonuç |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Smoke (indirme + load dahil) | 512×512 | 74.68 *(gen: 21.85)* | — | — | — | 2869.8 | +697.13 | 45% | 307,709 | PASS |
+| Bench | 512×512 | 22.25 | 22.09 | 22.67 | **22.34** | 2664.9–2843.9 | 0.0 / 0.0 / 0.0 | 46–49% | 307,709 (deterministik) | PASS |
+| Bench | 768×768 | 48.31 | 48.20 | 48.12 | **48.21** | 2622.5–2625.8 | +166.56 / 0.0 / 0.0 | 43–46% | 642,930 (deterministik) | PASS |
+| Bench | 1024×1024 | 88.14 | 88.49 | 88.17 | **88.27** | 2624.0–2627.3 | 0.0 / -8.0 / -8.0 | 50–54% | 1,116,316–1,116,318 | PASS |
+
+## Gözlemler
+- Disk kullanımı: `95 Gi` boş → `88 Gi` boş (`uv` + `mflux` + Z-Image Q4 + benchmark PNG'leri toplam ~7 Gi).
+- Bellek kararlılığı: 1024×1024 dahil hiçbir denemede kritik memory pressure veya OOM yaşanmadı; boş bellek yüzdesi `%43–54` aralığında kaldı.
+- Prompt kalitesi notu: *"smartphone photo"* ifadesi hem 512×512 hem 1024×1024 çıktısında kadraja fiziksel bir telefon yerleştirdi. M3'teki Prompt/Reviewer agent tasarımında bu tür literal ifade tuzakları kontrol edilebilir.
+- Ham JSON özetleri: `outputs/benchmarks/smoke_512x512_summary.json`, `bench_{512x512,768x768,1024x1024}_summary.json`, `m5_soak_summary.json` (git dışı).
+
+## M5 — 10 Görsellik Gerçek Soak Testi
+- Script: [soak_m5.py](../scripts/soak_m5.py) (`FastAPI → SQLite WAL → tek worker MfluxAdapter`)
+- Konfigürasyon: `10 × 512×512`, `steps=9`, `seed=100..109` (`z-image-turbo-q4`)
+- Sonuç: **10/10 succeeded, 0 failed** · toplam **`218.35 s`** (ortalama **`21.84 s`** / görsel)
+- Bellek kararlılığı: boş bellek `%53 → %55` (en düşük `%51`), swap `2514.0 MB → 2490.0 MB` (**`-24.0 MB` delta**)

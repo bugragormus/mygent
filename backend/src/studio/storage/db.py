@@ -1,0 +1,180 @@
+"""SQLite WAL connection and versioned schema migrations."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+MIGRATIONS: list[tuple[int, str]] = [
+    (
+        1,
+        """
+        CREATE TABLE IF NOT EXISTS projects (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            schema_version INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS characters (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            is_synthetic INTEGER NOT NULL DEFAULT 1,
+            consent_note TEXT NOT NULL,
+            appearance TEXT NOT NULL DEFAULT '',
+            style TEXT NOT NULL DEFAULT '',
+            reference_asset_ids TEXT NOT NULL DEFAULT '[]',
+            lora_path TEXT,
+            schema_version INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS models (
+            id TEXT PRIMARY KEY,
+            repo TEXT NOT NULL,
+            revision TEXT NOT NULL,
+            runtime TEXT NOT NULL,
+            architecture TEXT NOT NULL,
+            capabilities TEXT NOT NULL DEFAULT '[]',
+            quantization TEXT NOT NULL,
+            disk_bytes INTEGER NOT NULL,
+            measured_peak_memory_mb REAL,
+            license TEXT NOT NULL,
+            commercial_status TEXT NOT NULL,
+            checksum TEXT,
+            local_path TEXT,
+            validation_status TEXT NOT NULL,
+            schema_version INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS workflow_runs (
+            id TEXT PRIMARY KEY,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            character_id TEXT REFERENCES characters(id) ON DELETE SET NULL,
+            brief TEXT NOT NULL,
+            status TEXT NOT NULL,
+            retry_count INTEGER NOT NULL DEFAULT 0,
+            max_retries INTEGER NOT NULL DEFAULT 2,
+            plan TEXT NOT NULL DEFAULT '{}',
+            schema_version INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS jobs (
+            id TEXT PRIMARY KEY,
+            idempotency_key TEXT UNIQUE,
+            workflow_run_id TEXT REFERENCES workflow_runs(id) ON DELETE SET NULL,
+            kind TEXT NOT NULL,
+            status TEXT NOT NULL,
+            request TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            progress REAL,
+            error_code TEXT,
+            error_message TEXT,
+            asset_id TEXT,
+            heartbeat_at TEXT,
+            schema_version INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_jobs_status_created ON jobs(status, created_at);
+
+        CREATE TABLE IF NOT EXISTS assets (
+            id TEXT PRIMARY KEY,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            character_id TEXT REFERENCES characters(id) ON DELETE SET NULL,
+            job_id TEXT REFERENCES jobs(id) ON DELETE SET NULL,
+            parent_ids TEXT NOT NULL DEFAULT '[]',
+            relative_path TEXT NOT NULL UNIQUE,
+            sha256 TEXT NOT NULL,
+            byte_size INTEGER NOT NULL,
+            width INTEGER NOT NULL,
+            height INTEGER NOT NULL,
+            prompt TEXT NOT NULL,
+            negative_prompt TEXT,
+            seed INTEGER NOT NULL,
+            model_id TEXT NOT NULL,
+            model_revision TEXT NOT NULL,
+            params TEXT NOT NULL DEFAULT '{}',
+            synthetic_label INTEGER NOT NULL DEFAULT 1,
+            commercial_status TEXT NOT NULL,
+            approved INTEGER NOT NULL DEFAULT 0,
+            schema_version INTEGER NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS reviews (
+            id TEXT PRIMARY KEY,
+            asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+            verdict TEXT NOT NULL,
+            issues TEXT NOT NULL DEFAULT '[]',
+            evidence TEXT NOT NULL DEFAULT '[]',
+            suggested_changes TEXT NOT NULL DEFAULT '[]',
+            scores TEXT,
+            reviewer_model TEXT NOT NULL,
+            schema_version INTEGER NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS approvals (
+            id TEXT PRIMARY KEY,
+            asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+            approved INTEGER NOT NULL,
+            commercial_export_requested INTEGER NOT NULL DEFAULT 0,
+            note TEXT NOT NULL DEFAULT '',
+            decided_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS agent_configs (
+            id TEXT PRIMARY KEY,
+            role TEXT NOT NULL UNIQUE,
+            model_id TEXT,
+            max_retries INTEGER NOT NULL DEFAULT 2,
+            timeout_s INTEGER NOT NULL DEFAULT 120,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            schema_version INTEGER NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        """,
+    ),
+]
+
+
+def connect(db_path: Path) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path), timeout=30.0, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA foreign_keys=ON;")
+    conn.execute("PRAGMA busy_timeout=5000;")
+    return conn
+
+
+def migrate(conn: sqlite3.Connection) -> int:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY,
+            applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        """
+    )
+    row = conn.execute("SELECT MAX(version) AS v FROM schema_migrations").fetchone()
+    current = int(row["v"]) if row and row["v"] is not None else 0
+    for version, sql in MIGRATIONS:
+        if version > current:
+            with conn:
+                conn.executescript(sql)
+                conn.execute(
+                    "INSERT INTO schema_migrations(version) VALUES (?)",
+                    (version,),
+                )
+            current = version
+    return current
