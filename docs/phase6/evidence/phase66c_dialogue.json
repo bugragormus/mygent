@@ -1,0 +1,50 @@
+{
+  "segments": [
+    {
+      "index": 0,
+      "speaker": "Ay\u015fe",
+      "used_ref": false,
+      "text": "Merhaba Deniz, yeni seramik kupa \u00e7ekimleri nas\u0131l gidiyor?",
+      "dur_s": 3.92,
+      "inf_s": 1.8712,
+      "rtf": 0.4773
+    },
+    {
+      "index": 1,
+      "speaker": "Deniz",
+      "used_ref": true,
+      "text": "Harika gidiyor Ay\u015fe! I\u015f\u0131k \u00e7ok do\u011fal ve SeedVR2 detaylar\u0131 ger\u00e7ekten keskinle\u015ftirdi.",
+      "dur_s": 5.32,
+      "inf_s": 3.9514,
+      "rtf": 0.7427
+    },
+    {
+      "index": 2,
+      "speaker": "Ay\u015fe",
+      "used_ref": false,
+      "text": "Fiyat\u0131 \u20ba1.250 olarak belirledik, 25 Aral\u0131k tarihine kadar ge\u00e7erli olacak.",
+      "dur_s": 5.68,
+      "inf_s": 2.5945,
+      "rtf": 0.4568
+    },
+    {
+      "index": 3,
+      "speaker": "Deniz",
+      "used_ref": true,
+      "text": "S\u00fcper, T\u00fcrk\u00e7e ve \u0130ngilizce seslendirmeleri hemen MyGent paketine ekliyorum.",
+      "dur_s": 4.68,
+      "inf_s": 2.8549,
+      "rtf": 0.61
+    }
+  ],
+  "final": {
+    "duration_s": 20.65,
+    "sample_rate": 24000,
+    "channels": 1,
+    "codec": "pcm_s16le",
+    "container": "wav",
+    "bit_rate": 384030,
+    "byte_size": 991278
+  },
+  "file": "outputs/audio-verification/dialogue_2speaker_tr_24k.wav"
+}

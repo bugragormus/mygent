@@ -202,3 +202,10 @@ M2 kabul kriterleri karşılandı (**9/9 test PASS**, gerçek `MfluxAdapter` uç
 - **Models installed & verified:** `kokoro-82m-bf16` (`327 MB`, Apache-2.0, `RTF 0.242–0.270`) & `chatterbox-mtl-v3` (`3.0 GB`, MIT, TR+EN+ref conditioning, `RTF 0.473–0.743`).
 - **Isolated runtime:** `audio-env/.venv` (`1.2 GB`, `mlx==0.33.0`, `mlx-audio==0.6.13`, `requirements.lock`).
 - **Tests:** Backend `62 passed, 1 skipped, 1 warning` · Swift `5 passed, 0 failed` · Release `.app` signed cleanly (`68 Gi` free disk).
+
+
+## Phase 6.6C — Audio Verification & Stabilization (2026-12-25)
+- **Status:** **`CONDITIONAL — OWNER REVIEW REQUIRED`**
+- **Fixes:** `loudnorm` explicit `24/48 kHz` (`8×` smaller WAVs), `409 PROFILE_IN_USE` dependency-safe deletion, `commercial_allowed=False` default on reference voices, character voice resolution.
+- **Real Evidence:** `40.65s` EN & `36.10s` TR long-form @ `24 kHz`, `20.65s` TR 4-segment dialogue @ `24 kHz`, offline `HF_HUB_OFFLINE=1` PASS, 8-model sequential benchmark **`+59.62 MB`** swap delta.
+- **Tests:** Backend **`64 passed, 1 skipped, 1 warning`** · Swift **`5 passed, 0 failed`** · Release `.app` signed cleanly.

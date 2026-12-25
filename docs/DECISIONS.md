@@ -75,3 +75,8 @@
 - **Isolated `audio-env/` worker:** Executed via cancellable subprocess (`audio-env/worker.py`) under `Scheduler.acquire_heavy_slot` so `backend/.venv`, `mflux`, `mlx-lm`, `mlx-vlm`, and `llama.cpp` remain untouched.
 - **Offline Kokoro:** Pre-installed `en_core_web_sm==3.8.0` directly via `uv` and uninstalled unused `spacy-curated-transformers` (`torch 2.16` `torch.jit.script` incompatibility).
 - **Chatterbox V3 MLX loading:** Written V3 vocab sizes (`2454`/`8194`) into local `config.json`, converted `conds.pt` → `conds.safetensors` with derived `prompt_feat_len`/`prompt_token_len`, and invoked `model.eval()` for inference-mode `BatchNorm` during `ref_audio` conditioning.
+
+
+## Phase 6.6C Decisions (2026-12-25)
+- **Explicit sample rate in `loudnorm`:** Always pass `-ar <target_sr>` (default source native rate `24 kHz`, optional `48 kHz`) to prevent FFmpeg `loudnorm` from upsampling outputs to `192 kHz`.
+- **Restrictive reference rights & archival:** Custom reference voices default to `commercial_allowed=False` when omitted; referenced voice profiles cannot be hard-deleted (`409 PROFILE_IN_USE`).

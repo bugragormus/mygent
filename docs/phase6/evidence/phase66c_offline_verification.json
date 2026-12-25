@@ -1,0 +1,7 @@
+{
+  "HF_HUB_OFFLINE": "1",
+  "TRANSFORMERS_OFFLINE": "1",
+  "kokoro_offline_ok": true,
+  "chatterbox_offline_ok": true,
+  "ffmpeg_24k_preserved": true
+}

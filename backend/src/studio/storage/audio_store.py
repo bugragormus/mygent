@@ -212,7 +212,35 @@ class AudioStore:
             )
         return updated
 
+    def count_profile_dependencies(self, profile_id: str) -> dict[str, int]:
+        assets_cnt = int(
+            self.conn.execute(
+                "SELECT COUNT(*) AS c FROM audio_assets WHERE voice_profile_id = ?",
+                (profile_id,),
+            ).fetchone()["c"]
+        )
+        return {"audio_assets": assets_cnt}
+
+    def get_character_voice(self, character_id: str, *, language: str | None = None) -> dict[str, Any] | None:
+        if language:
+            row = self.conn.execute(
+                "SELECT * FROM voice_profiles WHERE character_id = ? AND language = ? AND archived = 0 ORDER BY version DESC, updated_at DESC LIMIT 1",
+                (character_id, language),
+            ).fetchone()
+            if row:
+                return self._row_to_profile(row)
+        row = self.conn.execute(
+            "SELECT * FROM voice_profiles WHERE character_id = ? AND archived = 0 ORDER BY version DESC, updated_at DESC LIMIT 1",
+            (character_id,),
+        ).fetchone()
+        return self._row_to_profile(row) if row else None
+
     def delete_voice_profile(self, profile_id: str) -> bool:
+        deps = self.count_profile_dependencies(profile_id)
+        if deps["audio_assets"] > 0:
+            raise ValueError(
+                f"Voice profile '{profile_id}' is referenced by {deps['audio_assets']} audio asset(s); archive it instead."
+            )
         with self._lock, self.conn:
             cur = self.conn.execute("DELETE FROM voice_profiles WHERE id = ?", (profile_id,))
             return cur.rowcount > 0

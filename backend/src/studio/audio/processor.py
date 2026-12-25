@@ -72,18 +72,40 @@ def convert_audio(src: Path, dest: Path, *, fmt: str = "mp3", sample_rate: int |
     return dest
 
 
-def normalize_audio(src: Path, dest: Path, *, target_lufs: float = -16.0, fade_in_s: float = 0.0, fade_out_s: float = 0.0) -> Path:
-    """Apply EBU R128 loudness normalization and optional fades deterministically."""
+def normalize_audio(
+    src: Path,
+    dest: Path,
+    *,
+    target_lufs: float = -16.0,
+    target_sample_rate: int | None = None,
+    fade_in_s: float = 0.0,
+    fade_out_s: float = 0.0,
+) -> Path:
+    """Apply EBU R128 loudness normalization preserving an explicit output sample rate.
+
+    FFmpeg's loudnorm filter internally upsamples to 192 kHz; always pass `-ar`
+    so normalized outputs remain at the native model rate (e.g. 24 kHz) or an
+    explicitly requested production rate (e.g. 48 kHz).
+    """
     dest.parent.mkdir(parents=True, exist_ok=True)
+    info = probe_audio(src)
+    out_sr = int(target_sample_rate) if target_sample_rate is not None else int(info["sample_rate"] or 24000)
+    if out_sr not in {16000, 22050, 24000, 44100, 48000}:
+        raise ValueError(f"Unsupported output sample rate: {out_sr}")
     filters = [f"loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=11"]
     if fade_in_s > 0:
         filters.append(f"afade=t=in:st=0:d={fade_in_s:.2f}")
     if fade_out_s > 0:
-        info = probe_audio(src)
         st = max(0.0, info["duration_s"] - fade_out_s)
         filters.append(f"afade=t=out:st={st:.2f}:d={fade_out_s:.2f}")
     proc = subprocess.run(
-        [_bin("ffmpeg"), "-y", "-i", str(src), "-af", ",".join(filters), str(dest)],
+        [
+            _bin("ffmpeg"), "-y", "-i", str(src),
+            "-af", ",".join(filters),
+            "-ar", str(out_sr),
+            "-ac", str(int(info["channels"] or 1)),
+            str(dest),
+        ],
         capture_output=True,
         text=True,
         timeout=60,

@@ -1,0 +1,91 @@
+{
+  "offline_env": {
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1"
+  },
+  "en_30s": {
+    "segments": [
+      {
+        "index": 0,
+        "text": "Welcome to MyGent Studio, your private local workspace for creative production on Apple Silicon.",
+        "dur_s": 6.55,
+        "inf_s": 2.5447,
+        "rtf": 0.3885
+      },
+      {
+        "index": 1,
+        "text": "Every workflow runs directly on your Mac with zero cloud dependency and full data ownership. Start by shaping a clear campaign brief, then let the local planner structure every shot for consistency.",
+        "dur_s": 13.6,
+        "inf_s": 1.7747,
+        "rtf": 0.1305
+      },
+      {
+        "index": 2,
+        "text": "Generate high-craft editorial images, inspect them with two complementary quality reviewers, and upscale your favorite frames with SeedVR2 before adding crisp local narration.",
+        "dur_s": 12.15,
+        "inf_s": 1.7319,
+        "rtf": 0.1425
+      },
+      {
+        "index": 3,
+        "text": "Today you can produce complete image and voice packages right on your desk, for $0.00 in monthly cloud fees.",
+        "dur_s": 7.45,
+        "inf_s": 1.6196,
+        "rtf": 0.2174
+      }
+    ],
+    "final": {
+      "duration_s": 40.65,
+      "sample_rate": 24000,
+      "channels": 1,
+      "codec": "pcm_s16le",
+      "container": "wav",
+      "bit_rate": 384015,
+      "byte_size": 1951278
+    },
+    "file": "outputs/audio-verification/long_en_30s_24k.wav"
+  },
+  "tr_30s": {
+    "segments": [
+      {
+        "index": 0,
+        "text": "MyGent Studio ile Apple Silicon bilgisayar\u0131n\u0131zda tamamen yerel ve gizli bir \u00fcretim deneyimi ya\u015fay\u0131n.",
+        "dur_s": 6.44,
+        "inf_s": 4.051,
+        "rtf": 0.629
+      },
+      {
+        "index": 1,
+        "text": "Hi\u00e7bir veriniz buluta gitmez. Kampanya brifinizi yaz\u0131n, yarat\u0131c\u0131 plan\u0131 yerel yapay zeka ile olu\u015fturun ve editorial kalitede \u00fcr\u00fcn g\u00f6rsellerinizi saniyeler i\u00e7inde \u00fcretin.",
+        "dur_s": 10.24,
+        "inf_s": 5.6274,
+        "rtf": 0.5496
+      },
+      {
+        "index": 2,
+        "text": "\u00c7i\u011fdem, \u015e\u00fckr\u00fc ve \u00d6\u011f\u00fcn\u00e7 i\u00e7in 25 Aral\u0131k 2026 tarihine kadar \u00f6zel seramik koleksiyonumuz \u20ba1.250 fiyatla haz\u0131r. Her g\u00f6rsel \u00e7ift katmanl\u0131 kalite kontrol\u00fcnden ge\u00e7er ve SeedVR2 ile netli\u011fi art\u0131r\u0131l\u0131r.",
+        "dur_s": 13.24,
+        "inf_s": 7.1362,
+        "rtf": 0.539
+      },
+      {
+        "index": 3,
+        "text": "Son olarak T\u00fcrk\u00e7e veya \u0130ngilizce seslendirmenizi ekleyerek yay\u0131na haz\u0131r paketinizi tamamlay\u0131n.",
+        "dur_s": 5.28,
+        "inf_s": 2.853,
+        "rtf": 0.5403
+      }
+    ],
+    "final": {
+      "duration_s": 36.1,
+      "sample_rate": 24000,
+      "channels": 1,
+      "codec": "pcm_s16le",
+      "container": "wav",
+      "bit_rate": 384017,
+      "byte_size": 1732878
+    },
+    "file": "outputs/audio-verification/long_tr_30s_24k.wav"
+  },
+  "swap_after_longform_mb": 5125.12
+}

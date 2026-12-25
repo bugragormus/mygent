@@ -1281,6 +1281,9 @@ def create_app(
         rev = KOKORO_REVISION if body.model_id == KOKORO_MODEL_ID else CHATTERBOX_REVISION
         data = body.model_dump()
         data["model_revision"] = rev
+        # M4 restrictive default: custom reference voices are non-commercial unless explicitly permitted.
+        if body.voice_type == "reference" and "commercial_allowed" not in body.model_fields_set:
+            data["commercial_allowed"] = False
         return repo.audio.create_voice_profile(data)
 
     @app.put("/voices/{profile_id}", dependencies=[Depends(require_auth)])
@@ -1299,7 +1302,13 @@ def create_app(
 
     @app.delete("/voices/{profile_id}", dependencies=[Depends(require_auth)])
     def delete_voice(profile_id: str) -> dict[str, Any]:
-        ok = repo.audio.delete_voice_profile(profile_id)
+        try:
+            ok = repo.audio.delete_voice_profile(profile_id)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "PROFILE_IN_USE", "message": str(exc)},
+            ) from exc
         if not ok:
             raise HTTPException(status_code=404, detail="Voice profile not found")
         return {"deleted": True, "id": profile_id}
@@ -1354,6 +1363,8 @@ def create_app(
             raise HTTPException(status_code=400, detail={"code": "EMPTY_SCRIPT", "message": "Script text cannot be empty."})
 
         prof = repo.audio.get_voice_profile(body.voice_profile_id) if body.voice_profile_id else None
+        if prof is None and body.character_id:
+            prof = repo.audio.get_character_voice(body.character_id, language=body.language)
         model_id = body.model_id or (prof["model_id"] if prof else KOKORO_MODEL_ID)
         lang = body.language or (prof["language"] if prof else ("tr" if model_id == CHATTERBOX_MODEL_ID else "en"))
         if model_id == KOKORO_MODEL_ID and lang == "tr":

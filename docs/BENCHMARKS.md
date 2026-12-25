@@ -90,3 +90,9 @@ Script: [benchmark_zimage.py](../scripts/benchmark_zimage.py) (`--mlx-cache-limi
 - `Kokoro-82M-bf16` (EN): `6.95s` / `1.88s` (`RTF=0.270`), `6.17s` / `1.50s` (`RTF=0.242`), cold load `0.03s`.
 - `Chatterbox Multilingual V3`: TR ad `11.60s` / `5.86s` (`RTF=0.505`), mixed TR-EN `4.44s` / `2.35s` (`RTF=0.529`), EN `4.32s` / `2.04s` (`RTF=0.473`), synthetic-ref `5.90s` / `4.38s` (`RTF=0.743`).
 - FFmpeg 9.1: 2-speaker EN dialogue concat `13.47s`, TR MP3 export `11.60s` (`172 KB`).
+
+
+## Phase 6.6C — 8-Model Mixed Benchmark & 24 kHz Audio Metrics (2026-12-25)
+- **Long-form @ `24,000 Hz`:** EN `40.65s` (`1.95 MB`), TR `36.10s` (`1.73 MB`).
+- **TR 2-speaker dialogue (4 segments) @ `24,000 Hz`:** `20.65s` (`991 KB`).
+- **8-model sequential benchmark (`phase66c_mixed_benchmark.json`):** `Qwen3+Z-Image+Qwen2.5-VL` `34.85s` · `FLUX.2 Klein` `15.18s` · `PhotoAgent` `4.78s` · `SeedVR2` `9.82s` (`1024×1024`) · `Kokoro` `5.19s` · `Chatterbox` `2.18s` (`RTF=0.908`) · **Swap delta: `+59.62 MB`**.

@@ -1,0 +1,55 @@
+{
+  "swap_start_mb": 5065.5,
+  "steps": [
+    {
+      "models": [
+        "qwen3-4b-4bit",
+        "z-image-turbo-q4",
+        "qwen25-vl-7b-4bit"
+      ],
+      "status": "awaiting_human_approval",
+      "elapsed_s": 34.85
+    },
+    {
+      "models": [
+        "flux2-klein-4b-q4"
+      ],
+      "status": "succeeded",
+      "elapsed_s": 15.18
+    },
+    {
+      "models": [
+        "photoagent-ugc-reward-7b-gguf"
+      ],
+      "status": "ok_answer_tag",
+      "rating": 3,
+      "elapsed_s": 4.78
+    },
+    {
+      "models": [
+        "seedvr2-3b"
+      ],
+      "status": "succeeded",
+      "output": "1024x1024",
+      "elapsed_s": 9.82
+    },
+    {
+      "models": [
+        "kokoro-82m-bf16"
+      ],
+      "status": "succeeded",
+      "rtf": 2.2764,
+      "elapsed_s": 5.19
+    },
+    {
+      "models": [
+        "chatterbox-mtl-v3"
+      ],
+      "status": "succeeded",
+      "rtf": 0.9084,
+      "elapsed_s": 2.18
+    }
+  ],
+  "swap_end_mb": 5125.12,
+  "swap_delta_mb": 59.62
+}
