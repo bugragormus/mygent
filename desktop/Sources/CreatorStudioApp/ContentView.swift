@@ -164,6 +164,12 @@ public struct ContentView: View {
         .environment(\.theme, theme)
         .preferredColorScheme(activeAppearance.colorScheme)
         .frame(minWidth: 1000, minHeight: 680)
+        .onAppear {
+            let managedPy = "\(NSHomeDirectory())/Library/Application Support/MyGent/backend/.venv/bin/python"
+            if !vm.isConnected && !FileManager.default.isExecutableFile(atPath: managedPy) {
+                selection = .setup
+            }
+        }
         .onDisappear { backend.stop() }
         .confirmationDialog(
             AppStrings.t("Delete asset?", tr: "Görsel silinsin mi?"),

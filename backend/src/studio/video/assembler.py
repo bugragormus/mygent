@@ -179,15 +179,20 @@ def render_ken_burns_clip(
     )
     tmp = out_path.with_suffix(".tmp.mp4")
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    import os
+    preferred_enc = os.environ.get("MYGENT_VIDEO_ENCODER", "libx264")
+    enc_args = (
+        ["-c:v", "h264_videotoolbox", "-b:v", "6M"]
+        if preferred_enc == "h264_videotoolbox"
+        else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "22"]
+    )
     cmd = [
         _ffmpeg_bin(), "-y",
         "-loop", "1",
         "-i", str(image_path),
         "-vf", vf,
         "-t", f"{duration_s:.3f}",
-        "-c:v", "libx264",
-        "-preset", "veryfast",
-        "-crf", "22",
+        *enc_args,
         "-pix_fmt", "yuv420p",
         "-movflags", "+faststart",
         str(tmp),
