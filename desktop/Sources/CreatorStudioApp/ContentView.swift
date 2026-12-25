@@ -2,8 +2,10 @@ import SwiftUI
 
 enum SidebarSection: String, CaseIterable, Identifiable {
     case overview = "Overview"
+    case projects = "Projects"
     case studio = "Image Studio"
     case production = "Production"
+    case agents = "Agent Studio"
     case characters = "Characters"
     case models = "Models"
     case library = "Library"
@@ -14,8 +16,10 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .overview: return "gauge.with.dots.needle.33percent"
+        case .projects: return "folder"
         case .studio: return "photo.badge.plus"
         case .production: return "list.bullet.rectangle"
+        case .agents: return "person.3"
         case .characters: return "person.crop.rectangle"
         case .models: return "shippingbox"
         case .library: return "square.grid.2x2"
@@ -107,10 +111,18 @@ public struct ContentView: View {
         switch selection ?? .overview {
         case .overview:
             overviewView
+        case .projects:
+            ProjectsView(projects: vm.projects) { name, desc in
+                Task { await vm.createProject(name: name, description: desc) }
+            }
         case .studio:
             studioView
         case .production:
             productionView
+        case .agents:
+            AgentStudioView(agents: vm.agents) {
+                Task { await vm.refreshAll() }
+            }
         case .characters:
             charactersView
         case .models:

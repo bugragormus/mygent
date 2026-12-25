@@ -63,6 +63,19 @@ public actor APIClient {
         try await request("GET", path: "/workflows")
     }
 
+    public func listAgents() async throws -> [AgentProfileRecord] {
+        try await request("GET", path: "/agents")
+    }
+
+    public func listProjects() async throws -> [ProjectRecord] {
+        try await request("GET", path: "/projects")
+    }
+
+    public func createProject(name: String, description: String) async throws -> ProjectRecord {
+        struct Payload: Codable { let name: String; let description: String }
+        return try await request("POST", path: "/projects", body: Payload(name: name, description: description))
+    }
+
     public func listReviews(assetID: String) async throws -> [ReviewRecord] {
         try await request("GET", path: "/assets/\(assetID)/reviews")
     }
@@ -149,7 +162,7 @@ public actor APIClient {
         try await request("POST", path: "/workflows/run", body: body)
     }
 
-    public func streamEvents(onEvent: @escaping @Sendable (String) -> Void) async throws {
+    public func streamEvents(onEvent: @escaping @Sendable (String, Data?) -> Void) async throws {
         let req = makeRequest("GET", path: "/events", requiresAuth: true)
         let (bytes, response) = try await session.bytes(for: req)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
@@ -160,12 +173,16 @@ public actor APIClient {
             }
             try validate(response, data: body)
         }
+        var currentEvent = ""
         for try await line in bytes.lines {
             if line.hasPrefix("event:") {
-                let evt = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
-                if !evt.isEmpty && evt != "connected" {
-                    onEvent(evt)
+                currentEvent = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
+            } else if line.hasPrefix("data:") {
+                let raw = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+                if !currentEvent.isEmpty && currentEvent != "connected" {
+                    onEvent(currentEvent, raw.data(using: .utf8))
                 }
+                currentEvent = ""
             }
         }
     }

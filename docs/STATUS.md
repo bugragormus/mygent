@@ -106,9 +106,14 @@ Aktif milestone: **Phase 3 / M3.3 — Intelligent Quality & Revision Engine** (M
 - [x] **PASS** — API: `GET/POST/PUT/DELETE /projects`, `GET /projects/{id}/assets`, `POST /projects/{id}/assignments`, `GET/POST/DELETE /workflow-definitions`.
 - [x] **PASS** — `uv run pytest -v`: **`34 passed, 1 skipped, 0 failed in 3.70s`**.
 
-### Phase 3 / M3.6–M3.7
-- M3.6 — Native App Infrastructure: **NOT RUN**
-- M3.7 — Sustained 30-min Validation: **NOT RUN**
+### Phase 3 / M3.6 — Native Application Infrastructure
+- [x] **PASS** — `KeychainStore.swift` (macOS Keychain güvenli token saklama), `BackendManager.swift` (otomatik backend başlatma/kapatma yardımcısı).
+- [x] **PASS** — Hedefli SSE yama güncellemesi (`applyTargetedEvent`: 6 endpoint storm yerine kayıt bazlı yama).
+- [x] **PASS** — Modüler görünümler: `AgentStudioView.swift`, `ProjectsView.swift`, `Localizable.swift` (TR/EN), erişilebilirlik etiketleri.
+- [x] **PASS** — `swift build && swift test` (`3 passed, 0 failed`), release `.app` paketi (`3.79 s`).
+
+### Phase 3 / M3.7 — Validation
+- [ ] **IN PROGRESS** — 30 dakikalık sürdürülebilir mixed-model üretim testi (`scripts/phase3_soak_30m.py`).
 
 ### M6 — Distribution & Polish
 - [x] **PASS** — Asenkron `POST /workflows/run` (`202 Accepted`) + canlı SSE `/events` istemcisi.

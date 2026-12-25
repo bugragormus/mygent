@@ -24,6 +24,8 @@ public final class StudioViewModel: ObservableObject {
     @Published public var assets: [AssetRecord] = []
     @Published public var characters: [CharacterRecord] = []
     @Published public var workflows: [WorkflowRunRecord] = []
+    @Published public var agents: [AgentProfileRecord] = []
+    @Published public var projects: [ProjectRecord] = []
     @Published public var reviewsByAsset: [String: [ReviewRecord]] = [:]
     @Published public var thumbnails: [String: NSImage] = [:]
     @Published public var selectedAssetID: String?
@@ -42,13 +44,24 @@ public final class StudioViewModel: ObservableObject {
     @Published public var shotCount: Int = 3
     @Published public var selectedCharacterID: String?
 
-    public init() {}
+    public init() {
+        if let saved = KeychainStore.loadToken(), !saved.isEmpty {
+            self.sessionToken = saved
+        }
+    }
+
+    public func saveTokenToKeychain() {
+        if !sessionToken.isEmpty {
+            _ = KeychainStore.saveToken(sessionToken)
+        }
+    }
 
     public func refreshAll() async {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
         do {
+            saveTokenToKeychain()
             let client = try APIClient(baseURLString: serverURL, token: sessionToken)
             let info = try await client.systemInfo()
             async let modelsTask = client.listModels()
@@ -56,6 +69,8 @@ public final class StudioViewModel: ObservableObject {
             async let assetsTask = client.listAssets()
             async let charsTask = client.listCharacters()
             async let workflowsTask = client.listWorkflows()
+            async let agentsTask = client.listAgents()
+            async let projectsTask = client.listProjects()
 
             self.systemInfo = info
             self.models = try await modelsTask
@@ -63,6 +78,8 @@ public final class StudioViewModel: ObservableObject {
             self.assets = try await assetsTask
             self.characters = try await charsTask
             self.workflows = try await workflowsTask
+            self.agents = try await agentsTask
+            self.projects = try await projectsTask
             self.isConnected = true
             self.statusMessage = "Connected (v\(info.version), \(info.workerMode), agents: \(info.agentMode ?? "unknown"))"
             startEventStreamIfNeeded()
@@ -315,6 +332,54 @@ public final class StudioViewModel: ObservableObject {
         }
     }
 
+    public func createProject(name: String, description: String) async {
+        errorMessage = nil
+        do {
+            let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let p = try await client.createProject(name: name, description: description)
+            projects.insert(p, at: 0)
+            statusMessage = "Created project \(p.name)"
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func applyTargetedEvent(type: String, data: Data?) {
+        guard let data else { return }
+        let decoder = JSONDecoder()
+        switch type {
+        case "job_updated":
+            if let job = try? decoder.decode(JobRecord.self, from: data) {
+                if let idx = jobs.firstIndex(where: { $0.id == job.id }) {
+                    jobs[idx] = job
+                } else {
+                    jobs.insert(job, at: 0)
+                }
+            }
+        case "asset_created":
+            if let asset = try? decoder.decode(AssetRecord.self, from: data) {
+                if !assets.contains(where: { $0.id == asset.id }) {
+                    assets.insert(asset, at: 0)
+                }
+            }
+        case "asset_deleted":
+            if let obj = try? decoder.decode([String: String].self, from: data), let id = obj["id"] {
+                assets.removeAll { $0.id == id }
+                thumbnails.removeValue(forKey: id)
+            }
+        case "workflow_updated", "workflow_completed":
+            if let wf = try? decoder.decode(WorkflowRunRecord.self, from: data) {
+                if let idx = workflows.firstIndex(where: { $0.id == wf.id }) {
+                    workflows[idx] = wf
+                } else {
+                    workflows.insert(wf, at: 0)
+                }
+            }
+        default:
+            break
+        }
+    }
+
     private func startEventStreamIfNeeded() {
         guard sseTask == nil else { return }
         let urlString = serverURL
@@ -325,10 +390,9 @@ public final class StudioViewModel: ObservableObject {
             }
             do {
                 let client = try APIClient(baseURLString: urlString, token: token)
-                try await client.streamEvents { [weak self] _ in
+                try await client.streamEvents { [weak self] evt, payload in
                     Task { @MainActor in
-                        guard let self else { return }
-                        await self.refreshAll()
+                        self?.applyTargetedEvent(type: evt, data: payload)
                     }
                 }
             } catch {
