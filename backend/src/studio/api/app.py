@@ -1897,6 +1897,41 @@ def create_app(
             raise HTTPException(status_code=404, detail="Dataset item not found")
         return updated
 
+    @app.get("/datasets/{dataset_id}/items/{item_id}/file", dependencies=[Depends(require_auth)])
+    def get_dataset_item_file(dataset_id: str, item_id: str) -> FileResponse:
+        item = repo.lora.get_dataset_item(dataset_id, item_id)
+        if not item:
+            raise HTTPException(status_code=404, detail="Dataset item not found")
+        img_path = Path(item["image_path"])
+        if not img_path.exists() or not img_path.is_file():
+            raise HTTPException(status_code=404, detail="Image file missing on disk")
+        ext = img_path.suffix.lower()
+        media = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+        }.get(ext)
+        if not media:
+            raise HTTPException(status_code=400, detail="Unsupported image format")
+        return FileResponse(str(img_path), media_type=media)
+
+    @app.delete("/datasets/{dataset_id}/items/{item_id}", dependencies=[Depends(require_auth)])
+    def delete_dataset_item(dataset_id: str, item_id: str) -> dict[str, Any]:
+        if not repo.lora.delete_dataset_item(dataset_id, item_id):
+            raise HTTPException(status_code=404, detail="Dataset item not found")
+        return {"deleted": True, "id": item_id}
+
+    @app.delete("/datasets/{dataset_id}", dependencies=[Depends(require_auth)])
+    def delete_dataset(dataset_id: str) -> dict[str, Any]:
+        try:
+            ok = repo.lora.delete_dataset(dataset_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail={"code": "DATASET_IN_USE", "message": str(exc)}) from exc
+        if not ok:
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        return {"deleted": True, "id": dataset_id}
+
     @app.post("/datasets/{dataset_id}/items/{item_id}/caption", dependencies=[Depends(require_auth)])
     def caption_dataset_item(dataset_id: str, item_id: str, body: CaptionDatasetItemRequest) -> dict[str, Any]:
         import subprocess

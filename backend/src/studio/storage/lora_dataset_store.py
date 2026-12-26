@@ -335,6 +335,34 @@ class LoraDatasetStore:
             )
         return self.get_dataset_item(dataset_id, item_id)
 
+    def delete_dataset_item(self, dataset_id: str, item_id: str) -> bool:
+        now = utc_now().isoformat()
+        with self._lock, self.conn:
+            cur = self.conn.execute(
+                "DELETE FROM character_dataset_items WHERE dataset_id = ? AND id = ?",
+                (dataset_id, item_id),
+            )
+            if cur.rowcount == 0:
+                return False
+            self.conn.execute(
+                "UPDATE character_datasets SET version = version + 1, updated_at = ? WHERE id = ?",
+                (now, dataset_id),
+            )
+            return True
+
+    def delete_dataset(self, dataset_id: str) -> bool:
+        refs = self.conn.execute(
+            "SELECT COUNT(*) FROM lora_adapters WHERE dataset_id = ?",
+            (dataset_id,),
+        ).fetchone()[0]
+        if refs > 0:
+            raise ValueError(f"Dataset is referenced by {refs} LoRA adapter(s); archive or delete them first.")
+        with self._lock, self.conn:
+            self.conn.execute("DELETE FROM character_dataset_items WHERE dataset_id = ?", (dataset_id,))
+            self.conn.execute("DELETE FROM character_dataset_versions WHERE dataset_id = ?", (dataset_id,))
+            cur = self.conn.execute("DELETE FROM character_datasets WHERE id = ?", (dataset_id,))
+            return cur.rowcount > 0
+
     def archive_lora(self, lora_id: str, archived: bool = True) -> dict[str, Any] | None:
         if not self.get_lora(lora_id):
             return None

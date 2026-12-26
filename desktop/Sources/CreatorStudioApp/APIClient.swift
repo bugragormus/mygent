@@ -456,6 +456,76 @@ public actor APIClient {
         try await request("GET", path: "/loras?include_archived=\(includeArchived)")
     }
 
+    public func registerLora(
+        name: String,
+        description: String,
+        filePath: String,
+        baseModelID: String,
+        baseArchitecture: String,
+        baseRevision: String,
+        triggerTokens: [String],
+        recommendedStrength: Double,
+        license: String,
+        commercialAllowed: Bool
+    ) async throws -> LoraAdapterRecord {
+        struct Body: Encodable {
+            let name: String
+            let description: String
+            let file_path: String
+            let base_model_id: String
+            let base_architecture: String
+            let base_revision: String
+            let trigger_tokens: [String]
+            let recommended_strength: Double
+            let license: String
+            let commercial_allowed: Bool
+        }
+        return try await request(
+            "POST",
+            path: "/loras",
+            body: Body(
+                name: name,
+                description: description,
+                file_path: filePath,
+                base_model_id: baseModelID,
+                base_architecture: baseArchitecture,
+                base_revision: baseRevision,
+                trigger_tokens: triggerTokens,
+                recommended_strength: recommendedStrength,
+                license: license,
+                commercial_allowed: commercialAllowed
+            )
+        )
+    }
+
+    public func updateLora(
+        id: String,
+        recommendedStrength: Double? = nil,
+        triggerTokens: [String]? = nil,
+        archived: Bool? = nil,
+        characterID: String? = nil,
+        projectID: String? = nil
+    ) async throws -> LoraAdapterRecord {
+        struct Body: Encodable {
+            let character_id: String?
+            let project_id: String?
+            let recommended_strength: Double?
+            let trigger_tokens: [String]?
+            let archived: Bool?
+        }
+        return try await request(
+            "PATCH",
+            path: "/loras/\(id)",
+            body: Body(
+                character_id: characterID,
+                project_id: projectID,
+                recommended_strength: recommendedStrength,
+                trigger_tokens: triggerTokens,
+                archived: archived
+            )
+        )
+    }
+
     public func deleteLora(_ id: String) async throws {
         try await requestDelete(path: "/loras/\(id)")
     }
@@ -464,22 +534,65 @@ public actor APIClient {
         try await request("GET", path: "/datasets")
     }
 
-    public func createDataset(name: String, triggerToken: String, rightsConfirmed: Bool) async throws -> DatasetRecord {
+    public func createDataset(name: String, triggerToken: String, rightsConfirmed: Bool, commercialAllowed: Bool = false) async throws -> DatasetRecord {
         struct Body: Encodable {
             let name: String
             let trigger_token: String
             let rights_confirmed: Bool
+            let commercial_allowed: Bool
         }
-        return try await request("POST", path: "/datasets", body: Body(name: name, trigger_token: triggerToken, rights_confirmed: rightsConfirmed))
+        return try await request("POST", path: "/datasets", body: Body(name: name, trigger_token: triggerToken, rights_confirmed: rightsConfirmed, commercial_allowed: commercialAllowed))
+    }
+
+    public func deleteDataset(_ id: String) async throws {
+        try await requestDelete(path: "/datasets/\(id)")
     }
 
     public func listDatasetItems(datasetID: String) async throws -> [DatasetItemRecord] {
         try await request("GET", path: "/datasets/\(datasetID)/items")
     }
 
+    public func addDatasetItem(datasetID: String, imagePath: String, caption: String, split: String) async throws -> DatasetItemRecord {
+        struct Body: Encodable {
+            let image_path: String
+            let caption: String
+            let split: String
+        }
+        return try await request("POST", path: "/datasets/\(datasetID)/items", body: Body(image_path: imagePath, caption: caption, split: split))
+    }
+
+    public func updateDatasetItem(datasetID: String, itemID: String, caption: String?, split: String?, excluded: Bool?) async throws -> DatasetItemRecord {
+        struct Body: Encodable {
+            let caption: String?
+            let split: String?
+            let excluded: Bool?
+        }
+        return try await request("PATCH", path: "/datasets/\(datasetID)/items/\(itemID)", body: Body(caption: caption, split: split, excluded: excluded))
+    }
+
+    public func deleteDatasetItem(datasetID: String, itemID: String) async throws {
+        try await requestDelete(path: "/datasets/\(datasetID)/items/\(itemID)")
+    }
+
+    public func snapshotDatasetVersion(datasetID: String) async throws -> DatasetVersionRecord {
+        struct Body: Encodable {}
+        return try await request("POST", path: "/datasets/\(datasetID)/snapshot", body: Body())
+    }
+
+    public func listDatasetVersions(datasetID: String) async throws -> [DatasetVersionRecord] {
+        try await request("GET", path: "/datasets/\(datasetID)/versions")
+    }
+
     public func captionDatasetItem(datasetID: String, itemID: String) async throws -> CaptionResponse {
         struct Body: Encodable {}
         return try await request("POST", path: "/datasets/\(datasetID)/items/\(itemID)/caption", body: Body())
+    }
+
+    public func fetchRawData(path: String) async throws -> Data {
+        let req = makeRequest("GET", path: path, requiresAuth: true)
+        let (data, response) = try await session.data(for: req)
+        try validate(response, data: data)
+        return data
     }
 
     public func getTrainingReadiness() async throws -> TrainingReadinessResponse {
@@ -499,6 +612,47 @@ public actor APIClient {
             let quality: String
         }
         return try await request("POST", path: "/video/projects", body: Body(name: name, aspect: aspect, quality: quality))
+    }
+
+    public func updateVideoProject(
+        id: String,
+        name: String,
+        aspect: String,
+        quality: String,
+        fps: Int,
+        scenes: [VideoSceneItem],
+        voiceoverAssetID: String?,
+        bgmPath: String?,
+        subtitles: [VideoSubtitleItem]
+    ) async throws -> VideoProjectRecord {
+        struct Body: Encodable {
+            let name: String
+            let aspect: String
+            let quality: String
+            let fps: Int
+            let scenes: [VideoSceneItem]
+            let voiceover_asset_id: String?
+            let bgm_path: String?
+            let subtitles: [VideoSubtitleItem]
+        }
+        return try await request(
+            "PUT",
+            path: "/video/projects/\(id)",
+            body: Body(
+                name: name,
+                aspect: aspect,
+                quality: quality,
+                fps: fps,
+                scenes: scenes,
+                voiceover_asset_id: voiceoverAssetID,
+                bgm_path: bgmPath,
+                subtitles: subtitles
+            )
+        )
+    }
+
+    public func deleteVideoProject(_ id: String) async throws {
+        try await requestDelete(path: "/video/projects/\(id)")
     }
 
     public func listVideoRenders() async throws -> [VideoRenderRecord] {
