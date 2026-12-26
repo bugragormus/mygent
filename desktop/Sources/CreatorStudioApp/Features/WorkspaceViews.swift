@@ -25,7 +25,7 @@ public struct OverviewWorkspaceView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.xl) {
-                    if let info = vm.systemInfo {
+                    if vm.isConnected, let info = vm.systemInfo {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: Spacing.md)], spacing: Spacing.md) {
                             StatTile(AppStrings.t("Free Disk", tr: "Boş Disk"), value: String(format: "%.1f GB", info.freeDiskGB), symbol: "internaldrive", tone: info.freeDiskGB > 15 ? .success : .warning)
                             StatTile(AppStrings.t("Memory Free", tr: "Boş Bellek"), value: info.memoryFreePct.map { "\($0)%" } ?? "—", symbol: "memorychip", tone: .accent)
@@ -258,6 +258,7 @@ public struct SettingsWorkspaceView: View {
     @Binding var appearanceRaw: String
     @Binding var languageRaw: String
     @AppStorage("mygent.backendRepoRoot") private var repoRoot: String = ""
+    @State private var showAdvanced: Bool = false
 
     public init(
         vm: StudioViewModel,
@@ -286,34 +287,49 @@ public struct SettingsWorkspaceView: View {
                         ForEach(AppLanguage.allCases) { l in Text(l.label).tag(l.rawValue) }
                     }
                 }
-                Section(AppStrings.t("Loopback API Connection", tr: "Yerel API Bağlantısı")) {
-                    TextField(AppStrings.t("Server URL (127.0.0.1 only)", tr: "Sunucu URL (yalnızca 127.0.0.1)"), text: $vm.serverURL)
-                    SecureField(AppStrings.t("Session Token (stored in Keychain)", tr: "Oturum Tokenı (Keychain'de saklanır)"), text: $vm.sessionToken)
+                Section(AppStrings.t("Connection", tr: "Bağlantı")) {
                     HStack {
+                        StatusBadge(
+                            vm.isConnected
+                                ? AppStrings.t("CONNECTED", tr: "BAĞLI")
+                                : AppStrings.t("OFFLINE", tr: "ÇEVRİMDIŞI"),
+                            tone: vm.isConnected ? .success : .warning
+                        )
+                        Text(vm.statusMessage)
+                            .font(AppTypography.metadata)
+                            .foregroundStyle(theme.textSecondary)
+                        Spacer()
                         Button(AppStrings.t("Connect & Refresh", tr: "Bağlan ve Yenile")) {
                             Task { await vm.refreshAll() }
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(theme.accent)
-                        Button(AppStrings.t("Clear Keychain Token", tr: "Tokenı Temizle")) {
-                            KeychainStore.deleteToken()
-                            vm.sessionToken = ""
-                        }
                     }
                 }
-                Section(AppStrings.t("Embedded Backend (Local)", tr: "Gömülü Backend (Yerel)")) {
-                    TextField(AppStrings.t("Repository Path", tr: "Proje Klasörü"), text: $repoRoot)
-                    HStack {
-                        StatusBadge(backend.isRunning ? "RUNNING" : "STOPPED", tone: backend.isRunning ? .success : .neutral)
-                        Spacer()
-                        if backend.isRunning {
-                            Button(AppStrings.t("Stop Backend", tr: "Backend'i Durdur")) { backend.stop() }
-                        } else {
-                            Button(AppStrings.t("Start Backend", tr: "Backend'i Başlat")) {
-                                let token = vm.sessionToken.isEmpty ? UUID().uuidString : vm.sessionToken
-                                vm.sessionToken = token
-                                vm.saveTokenToKeychain()
-                                backend.startIfNeeded(repoRoot: repoRoot, token: token)
+                Section {
+                    DisclosureGroup(
+                        AppStrings.t("Advanced (Developer)", tr: "Gelişmiş (Geliştirici)"),
+                        isExpanded: $showAdvanced
+                    ) {
+                        TextField(AppStrings.t("Server URL (127.0.0.1 only)", tr: "Sunucu URL (yalnızca 127.0.0.1)"), text: $vm.serverURL)
+                        SecureField(AppStrings.t("Session Token (stored in Keychain)", tr: "Oturum Tokenı (Keychain'de saklanır)"), text: $vm.sessionToken)
+                        TextField(AppStrings.t("Repository Path", tr: "Proje Klasörü"), text: $repoRoot)
+                        HStack {
+                            StatusBadge(backend.isRunning ? AppStrings.t("BACKEND RUNNING", tr: "BACKEND ÇALIŞIYOR") : AppStrings.t("BACKEND STOPPED", tr: "BACKEND DURDU"), tone: backend.isRunning ? .success : .neutral)
+                            Spacer()
+                            if backend.isRunning {
+                                Button(AppStrings.t("Stop Backend", tr: "Backend'i Durdur")) { backend.stop() }
+                            } else {
+                                Button(AppStrings.t("Start Backend", tr: "Backend'i Başlat")) {
+                                    let token = vm.sessionToken.isEmpty ? UUID().uuidString : vm.sessionToken
+                                    vm.sessionToken = token
+                                    vm.saveTokenToKeychain()
+                                    backend.startIfNeeded(repoRoot: repoRoot, token: token)
+                                }
+                            }
+                            Button(AppStrings.t("Clear Keychain Token", tr: "Tokenı Temizle"), role: .destructive) {
+                                KeychainStore.deleteToken()
+                                vm.sessionToken = ""
                             }
                         }
                     }

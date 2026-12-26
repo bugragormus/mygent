@@ -14,9 +14,13 @@ public struct ModelHubView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
+            let cachedCount = vm.modelStatuses.filter { $0.locallyCached }.count
             WorkspaceHeader(
                 AppStrings.t("Model Hub", tr: "Model Merkezi"),
-                subtitle: AppStrings.t("Installed weights, HF discovery, and verified downloads", tr: "Kurulu modeller, HF keşfi ve doğrulanmış indirmeler")
+                subtitle: AppStrings.t(
+                    "\(cachedCount) installed · \(vm.modelStatuses.count) registered · HF discovery & verified downloads",
+                    tr: "\(cachedCount) kurulu · \(vm.modelStatuses.count) kayıtlı · HF keşfi ve doğrulanmış indirmeler"
+                )
             ) {
                 Picker("", selection: $tab) {
                     Text(AppStrings.t("Installed", tr: "Kurulu")).tag(0)

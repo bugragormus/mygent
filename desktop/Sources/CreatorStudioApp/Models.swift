@@ -194,6 +194,8 @@ public struct GenerateRequestBody: Codable, Sendable {
     public let steps: Int
     public let seed: Int
     public let sourceAssetID: String?
+    public let characterID: String?
+    public let referenceAssetIDs: [String]?
 
     public init(
         modelID: String,
@@ -202,7 +204,9 @@ public struct GenerateRequestBody: Codable, Sendable {
         height: Int,
         steps: Int,
         seed: Int,
-        sourceAssetID: String? = nil
+        sourceAssetID: String? = nil,
+        characterID: String? = nil,
+        referenceAssetIDs: [String]? = nil
     ) {
         self.modelID = modelID
         self.prompt = prompt
@@ -211,12 +215,16 @@ public struct GenerateRequestBody: Codable, Sendable {
         self.steps = steps
         self.seed = seed
         self.sourceAssetID = sourceAssetID
+        self.characterID = characterID
+        self.referenceAssetIDs = referenceAssetIDs
     }
 
     enum CodingKeys: String, CodingKey {
         case prompt, width, height, steps, seed
         case modelID = "model_id"
         case sourceAssetID = "source_asset_id"
+        case characterID = "character_id"
+        case referenceAssetIDs = "reference_asset_ids"
     }
 }
 

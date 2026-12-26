@@ -351,6 +351,51 @@ public struct ContentView: View {
                 // Right Inspector
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spacing.md) {
+                        InspectorSection(AppStrings.t("Mode & Character", tr: "Mod ve Karakter")) {
+                            Picker(AppStrings.t("Mode", tr: "Mod"), selection: $vm.studioMode) {
+                                Text(AppStrings.t("Text-to-Image", tr: "Metinden Görsel")).tag("t2i")
+                                Text(AppStrings.t("Character Ref", tr: "Karakter Referansı")).tag("character")
+                            }
+                            .pickerStyle(.segmented)
+
+                            Picker(AppStrings.t("Character", tr: "Karakter"), selection: $vm.studioCharacterID) {
+                                Text(AppStrings.t("None", tr: "Yok")).tag(String?.none)
+                                ForEach(vm.characters) { c in
+                                    Text("\(c.name) (\(c.referenceAssetIDs.count) ref)").tag(Optional(c.id))
+                                }
+                            }
+
+                            if let cid = vm.studioCharacterID, let c = vm.characters.first(where: { $0.id == cid }) {
+                                if c.referenceAssetIDs.isEmpty {
+                                    StatusBadge(AppStrings.t("NO REFERENCES ATTACHED", tr: "REFERANS EKLENMEMİŞ"), tone: .warning)
+                                } else {
+                                    Text(
+                                        AppStrings.t(
+                                            "\(min(c.referenceAssetIDs.count, 4)) reference image(s) active",
+                                            tr: "\(min(c.referenceAssetIDs.count, 4)) referans görsel etkin"
+                                        )
+                                    )
+                                    .font(AppTypography.metadata)
+                                    .foregroundStyle(theme.accent)
+
+                                    if vm.studioMode == "character",
+                                       let m = vm.models.first(where: { $0.id == vm.selectedModelID }),
+                                       !m.capabilities.contains("image-edit") {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            StatusBadge(AppStrings.t("REQUIRES FLUX.2 KLEIN 4B", tr: "FLUX.2 KLEIN 4B GEREKİR"), tone: .warning)
+                                            Button(AppStrings.t("Switch to FLUX.2 Klein 4B", tr: "FLUX.2 Klein 4B'ye Geç")) {
+                                                vm.selectedModelID = "flux2-klein-4b-q4"
+                                            }
+                                            .buttonStyle(.bordered)
+                                        }
+                                    }
+                                }
+                            } else if vm.studioMode == "character" {
+                                Text(AppStrings.t("Select a character to attach its reference images.", tr: "Referans görsellerini bağlamak için bir karakter seçin."))
+                                    .font(AppTypography.metadata)
+                                    .foregroundStyle(theme.textMuted)
+                            }
+                        }
                         InspectorSection(AppStrings.t("Parameters", tr: "Parametreler")) {
                             Picker(AppStrings.t("Model", tr: "Model"), selection: $vm.selectedModelID) {
                                 ForEach(vm.models.filter { $0.capabilities.contains("text-to-image") }) { m in

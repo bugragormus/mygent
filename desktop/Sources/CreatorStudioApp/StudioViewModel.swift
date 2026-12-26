@@ -52,6 +52,8 @@ public final class StudioViewModel: ObservableObject {
     @Published public var height: Int = 512
     @Published public var steps: Int = 9
     @Published public var seed: Int = 42
+    @Published public var studioMode: String = "t2i" // "t2i" | "character"
+    @Published public var studioCharacterID: String?
 
     // Production inputs
     @Published public var brief: String = "Minimalist artisan ceramic coffee mug campaign"
@@ -120,25 +122,49 @@ public final class StudioViewModel: ObservableObject {
         guard !isGenerating else { return }
         isGenerating = true
         errorMessage = nil
-        statusMessage = "Submitting generation job…"
+        statusMessage = AppStrings.t("Submitting generation job…", tr: "Üretim işi gönderiliyor…")
         defer { isGenerating = false }
         do {
             let client = try APIClient(baseURLString: serverURL, token: sessionToken)
+            let activeCharID: String? = (studioMode == "character" || studioCharacterID != nil) ? studioCharacterID : nil
+            let activeChar = activeCharID.flatMap { id in characters.first(where: { $0.id == id }) }
+            let refs: [String]? = {
+                guard studioMode == "character", let c = activeChar, !c.referenceAssetIDs.isEmpty else { return nil }
+                return Array(c.referenceAssetIDs.prefix(4))
+            }()
+            let effectiveModelID: String = {
+                if refs != nil, let m = models.first(where: { $0.id == selectedModelID }), !m.capabilities.contains("image-edit") {
+                    return "flux2-klein-4b-q4"
+                }
+                return selectedModelID
+            }()
             let env = try await client.enqueueGeneration(
                 GenerateRequestBody(
-                    modelID: selectedModelID,
+                    modelID: effectiveModelID,
                     prompt: prompt,
                     width: width,
                     height: height,
                     steps: steps,
-                    seed: seed
+                    seed: seed,
+                    characterID: activeCharID,
+                    referenceAssetIDs: refs
                 )
             )
             // Insert immediately so user sees feedback without waiting for refresh round-trip.
             if !jobs.contains(where: { $0.id == env.job.id }) {
                 jobs.insert(env.job, at: 0)
             }
-            statusMessage = "Queued job \(env.job.id.prefix(8))… running in background"
+            if let refs, !refs.isEmpty {
+                statusMessage = AppStrings.t(
+                    "Queued job \(env.job.id.prefix(8)) with \(refs.count) character reference(s) (\(effectiveModelID))…",
+                    tr: "İş \(env.job.id.prefix(8)) sıraya alındı · \(refs.count) karakter referansı (\(effectiveModelID))…"
+                )
+            } else {
+                statusMessage = AppStrings.t(
+                    "Queued job \(env.job.id.prefix(8))… running in background",
+                    tr: "İş \(env.job.id.prefix(8)) sıraya alındı… arka planda çalışıyor"
+                )
+            }
             startPollingIfNeeded()
         } catch {
             errorMessage = error.localizedDescription
