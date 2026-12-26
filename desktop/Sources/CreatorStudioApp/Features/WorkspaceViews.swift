@@ -1,89 +1,281 @@
 import SwiftUI
 
-// MARK: - Overview Workspace
+// MARK: - Overview Workspace (Apple-style Creative Home)
 public struct OverviewWorkspaceView: View {
     @Environment(\.theme) private var theme
     @ObservedObject var vm: StudioViewModel
     let onNavigate: (SidebarSection) -> Void
+
+    @State private var startupTimedOut: Bool = false
 
     public init(vm: StudioViewModel, onNavigate: @escaping (SidebarSection) -> Void) {
         self.vm = vm
         self.onNavigate = onNavigate
     }
 
+    private var recentImageAssets: [AssetRecord] {
+        Array(vm.assets.filter { a in
+            let p = a.relativePath.lowercased()
+            return p.hasSuffix(".png") || p.hasSuffix(".jpg") || p.hasSuffix(".jpeg") || p.hasSuffix(".webp")
+        }.prefix(6))
+    }
+
     public var body: some View {
-        VStack(spacing: 0) {
-            WorkspaceHeader(
-                AppStrings.t("Overview", tr: "Genel Bakış"),
-                subtitle: vm.statusMessage
-            ) {
-                Button(AppStrings.t("Image Studio", tr: "Görsel Stüdyosu")) {
-                    onNavigate(.studio)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(theme.accent)
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.xl) {
-                    if vm.isConnected, let info = vm.systemInfo {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: Spacing.md)], spacing: Spacing.md) {
-                            StatTile(AppStrings.t("Free Disk", tr: "Boş Disk"), value: String(format: "%.1f GB", info.freeDiskGB), symbol: "internaldrive", tone: info.freeDiskGB > 15 ? .success : .warning)
-                            StatTile(AppStrings.t("Memory Free", tr: "Boş Bellek"), value: info.memoryFreePct.map { "\($0)%" } ?? "—", symbol: "memorychip", tone: .accent)
-                            StatTile(AppStrings.t("Worker Mode", tr: "Worker"), value: info.workerMode, symbol: "cpu")
-                            StatTile(AppStrings.t("Agent Mode", tr: "Ajan Modu"), value: info.agentMode ?? "—", symbol: "sparkles")
-                            StatTile(AppStrings.t("Jobs", tr: "İşler"), value: "\(vm.jobs.count)", symbol: "tray.full")
-                            StatTile(AppStrings.t("Assets", tr: "Görseller"), value: "\(vm.assets.count)", symbol: "photo.stack")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                if vm.isConnected {
+                    // Calm Hero Header
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(AppStrings.t("What would you like to create?", tr: "Bugün ne üretmek istiyorsun?"))
+                                .font(.system(size: 28, weight: .semibold, design: .rounded))
+                                .foregroundStyle(theme.textPrimary)
+                            Text(AppStrings.t(
+                                "Everything runs privately on your Mac — product photos, characters, voiceover, and video.",
+                                tr: "Her şey tamamen Mac'inde çalışır — ürün görselleri, karakterler, seslendirme ve video."
+                            ))
+                            .font(AppTypography.body)
+                            .foregroundStyle(theme.textSecondary)
+                        }
+                        Spacer()
+                        Button {
+                            onNavigate(.campaigns)
+                        } label: {
+                            Label(AppStrings.t("New Campaign", tr: "Yeni Kampanya"), systemImage: "plus")
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .tint(theme.accent)
+                    }
+
+                    // 4 Clear Action Cards
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: 14)],
+                        spacing: 14
+                    ) {
+                        homeActionCard(
+                            icon: "rectangle.stack.badge.play",
+                            title: AppStrings.t("New Campaign", tr: "Yeni Kampanya"),
+                            subtitle: AppStrings.t("Turn a product & idea into images, voiceover, and video.", tr: "Ürün ve fikrini görsel, seslendirme ve videoya dönüştür."),
+                            accent: true
+                        ) { onNavigate(.campaigns) }
+
+                        homeActionCard(
+                            icon: "cube.box",
+                            title: AppStrings.t("Add Product", tr: "Ürün Ekle"),
+                            subtitle: AppStrings.t("Lock a product photo so every scene stays consistent.", tr: "Tüm sahnelerde aynı ürün kalsın diye referansı kilitle."),
+                            accent: false
+                        ) { onNavigate(.products) }
+
+                        homeActionCard(
+                            icon: "person.crop.circle.badge.plus",
+                            title: AppStrings.t("Create Character", tr: "Karakter Oluştur"),
+                            subtitle: AppStrings.t("Design a reusable face from text or your own photos.", tr: "Metinden veya fotoğraflardan tutarlı bir karakter yarat."),
+                            accent: false
+                        ) { onNavigate(.characters) }
+
+                        homeActionCard(
+                            icon: "sparkles",
+                            title: AppStrings.t("Quick Image", tr: "Tek Görsel Üret"),
+                            subtitle: AppStrings.t("Generate or edit a single frame in seconds.", tr: "Tek bir sahneyi hızlıca üret veya düzenle."),
+                            accent: false
+                        ) { onNavigate(.studio) }
+                    }
+
+                    // Recent Creations Visual Gallery
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text(AppStrings.t("Recent Creations", tr: "Son Üretimler"))
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(theme.textPrimary)
+                            Spacer()
+                            if !recentImageAssets.isEmpty {
+                                Button(AppStrings.t("Open Library", tr: "Kütüphaneyi Aç")) {
+                                    onNavigate(.assets)
+                                }
+                                .buttonStyle(.plain)
+                                .font(AppTypography.secondary)
+                                .foregroundStyle(theme.accent)
+                            }
                         }
 
-                        HStack(alignment: .top, spacing: Spacing.lg) {
-                            InspectorSection(AppStrings.t("Recent Projects", tr: "Son Projeler")) {
-                                if vm.projects.isEmpty {
-                                    Text(AppStrings.t("No projects yet.", tr: "Henüz proje yok."))
+                        if recentImageAssets.isEmpty {
+                            HStack(spacing: 12) {
+                                Image(systemName: "photo.on.rectangle.angled")
+                                    .font(.title2)
+                                    .foregroundStyle(theme.textMuted)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(AppStrings.t("No creations yet", tr: "Henüz üretim yok"))
+                                        .font(AppTypography.body.weight(.medium))
+                                    Text(AppStrings.t("Start with New Campaign or Quick Image to see your work here.", tr: "Çalışmalarını burada görmek için Yeni Kampanya veya Tek Görsel ile başla."))
                                         .font(AppTypography.secondary)
-                                        .foregroundStyle(theme.textMuted)
-                                    Button(AppStrings.t("Create Project", tr: "Proje Oluştur")) { onNavigate(.projects) }
-                                        .buttonStyle(.bordered)
-                                } else {
-                                    ForEach(vm.projects.prefix(5)) { p in
-                                        HStack {
-                                            Text(p.name).font(AppTypography.body)
-                                            Spacer()
-                                            Text(p.description).font(AppTypography.metadata).foregroundStyle(theme.textMuted).lineLimit(1)
+                                        .foregroundStyle(theme.textSecondary)
+                                }
+                                Spacer()
+                            }
+                            .padding(20)
+                            .background(theme.surface)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border, lineWidth: 1))
+                            .cornerRadius(12)
+                        } else {
+                            LazyVGrid(
+                                columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 12)],
+                                spacing: 12
+                            ) {
+                                ForEach(recentImageAssets) { asset in
+                                    Button {
+                                        onNavigate(.assets)
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            Group {
+                                                if let img = vm.thumbnails[asset.id] {
+                                                    Image(nsImage: img)
+                                                        .resizable()
+                                                        .scaledToFill()
+                                                } else {
+                                                    theme.elevated
+                                                        .overlay(ProgressView().controlSize(.small))
+                                                        .task(id: asset.id) { await vm.loadThumbnail(for: asset.id) }
+                                                }
+                                            }
+                                            .frame(height: 132)
+                                            .frame(maxWidth: .infinity)
+                                            .clipped()
+                                            .cornerRadius(10)
+
+                                            Text(asset.prompt.isEmpty ? AppStrings.t("Untitled", tr: "İsimsiz") : asset.prompt)
+                                                .font(AppTypography.metadata)
+                                                .foregroundStyle(theme.textSecondary)
+                                                .lineLimit(1)
                                         }
                                     }
+                                    .buttonStyle(.plain)
                                 }
                             }
-                            InspectorSection(AppStrings.t("Active Runs", tr: "Aktif Çalışmalar")) {
-                                let active = vm.workflows.filter { $0.status == "running" || $0.status == "planned" }
-                                if active.isEmpty {
-                                    Text(AppStrings.t("No active workflows.", tr: "Aktif iş akışı yok."))
-                                        .font(AppTypography.secondary)
-                                        .foregroundStyle(theme.textMuted)
-                                } else {
-                                    ForEach(active) { w in
-                                        HStack {
-                                            ProgressView().controlSize(.mini)
-                                            Text(w.brief).font(AppTypography.secondary).lineLimit(1)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        EmptyStateCard(
-                            icon: "bolt.slash",
-                            title: AppStrings.t("Backend Offline", tr: "Backend Çevrimdışı"),
-                            message: AppStrings.t("Start the local loopback API (or enable Auto-Start in Settings) and click Refresh.", tr: "Yerel loopback API'yi başlatın (veya Ayarlar'dan Otomatik Başlatmayı açın) ve Yenile'ye tıklayın."),
-                            actionTitle: AppStrings.t("Open Settings", tr: "Ayarları Aç")
-                        ) {
-                            onNavigate(.settings)
                         }
                     }
+
+                    // Quiet Single-Line Local Status Footer
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(theme.success)
+                            .frame(width: 7, height: 7)
+                        Text(AppStrings.t("Local engine ready", tr: "Yerel motor hazır"))
+                            .font(AppTypography.metadata)
+                            .foregroundStyle(theme.textSecondary)
+                        if let info = vm.systemInfo {
+                            Text("·").foregroundStyle(theme.textMuted)
+                            Text(String(format: "%.0f GB %@", info.freeDiskGB, AppStrings.t("free", tr: "boş")))
+                                .font(AppTypography.metadata)
+                                .foregroundStyle(theme.textMuted)
+                        }
+                        Text("·").foregroundStyle(theme.textMuted)
+                        Text("\(vm.assets.count) \(AppStrings.t("items", tr: "medya"))")
+                            .font(AppTypography.metadata)
+                            .foregroundStyle(theme.textMuted)
+                        Spacer()
+                        Button(AppStrings.t("Settings", tr: "Ayarlar")) {
+                            onNavigate(.settings)
+                        }
+                        .buttonStyle(.plain)
+                        .font(AppTypography.metadata)
+                        .foregroundStyle(theme.textMuted)
+                    }
+                    .padding(.top, 8)
+                } else {
+                    // Calm Startup State (replaces alarming "Backend Offline" screen)
+                    VStack(spacing: 16) {
+                        Spacer(minLength: 90)
+                        if startupTimedOut {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.system(size: 36, weight: .light))
+                                .foregroundStyle(theme.warning)
+                            Text(AppStrings.t("Could not reach local engine", tr: "Yerel motora bağlanılamadı"))
+                                .font(.system(size: 20, weight: .semibold))
+                            Text(AppStrings.t(
+                                "Check First-Launch Setup or Settings to finish installing or restart the local service.",
+                                tr: "Kurulumu tamamlamak veya yerel servisi yeniden başlatmak için Kurulum veya Ayarlar'ı kontrol et."
+                            ))
+                            .font(AppTypography.secondary)
+                            .foregroundStyle(theme.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 420)
+                            HStack(spacing: 12) {
+                                Button(AppStrings.t("Retry", tr: "Tekrar Dene")) {
+                                    startupTimedOut = false
+                                    Task { await vm.refreshAll() }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(theme.accent)
+                                Button(AppStrings.t("Open Settings", tr: "Ayarları Aç")) {
+                                    onNavigate(.settings)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        } else {
+                            ProgressView()
+                                .controlSize(.large)
+                            Text(AppStrings.t("Preparing your studio…", tr: "Stüdyo hazırlanıyor…"))
+                                .font(.system(size: 20, weight: .semibold))
+                            Text(AppStrings.t("Starting the local AI engine on your Mac.", tr: "Mac'indeki yerel yapay zeka motoru başlatılıyor."))
+                                .font(AppTypography.secondary)
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                        Spacer()
+                    }
+                    .frame(maxWidth: .infinity)
+                    .task {
+                        try? await Task.sleep(nanoseconds: 14_000_000_000)
+                        if !vm.isConnected { startupTimedOut = true }
+                    }
                 }
-                .padding(Spacing.xl)
             }
+            .padding(32)
+            .frame(maxWidth: 1080, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(theme.canvas)
+    }
+
+    private func homeActionCard(
+        icon: String,
+        title: String,
+        subtitle: String,
+        accent: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(accent ? Color.white : theme.accent)
+                    .frame(width: 40, height: 40)
+                    .background(accent ? theme.accent : theme.accent.opacity(0.12))
+                    .cornerRadius(10)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(theme.textPrimary)
+                    Text(subtitle)
+                        .font(AppTypography.metadata)
+                        .foregroundStyle(theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
+            .background(theme.surface)
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(accent ? theme.accent.opacity(0.45) : theme.border, lineWidth: 1)
+            )
+            .cornerRadius(14)
+        }
+        .buttonStyle(.plain)
     }
 }
 

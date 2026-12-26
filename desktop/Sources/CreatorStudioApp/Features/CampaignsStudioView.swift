@@ -1,14 +1,21 @@
 import AVFoundation
 import SwiftUI
 
-/// Phase 9 — Campaign Orchestrator: guided persistent brief-to-delivery pipeline
-/// covering storyboard, consistent images, QA, copy, narration, video, unified approval & ZIP export.
+/// Apple-standard guided 4-step Campaign Studio.
+/// Default view presents one calm, obvious next step at a time:
+///   1. Product & Idea  →  2. Format  →  3. Scenes  →  4. Video & Download
+/// All manual/developer pipeline controls remain accessible under collapsed "Advanced Controls".
 public struct CampaignsStudioView: View {
     @Environment(\.theme) private var theme
     @ObservedObject var vm: StudioViewModel
 
     @State private var campaigns: [CampaignRecord] = []
+    @State private var products: [ProductRecord] = []
     @State private var selectedID: String?
+    @State private var isCreatingNew: Bool = false
+    @State private var wizardStep: Int = 1
+
+    // New campaign draft
     @State private var newName: String = ""
     @State private var newBrief: String = ""
     @State private var newLanguage: String = "tr"
@@ -16,7 +23,8 @@ public struct CampaignsStudioView: View {
     @State private var newScenes: Int = 3
     @State private var newCharID: String?
     @State private var newProdID: String?
-    @State private var products: [ProductRecord] = []
+
+    @State private var showAdvanced: Bool = false
     @State private var isWorking: Bool = false
     @State private var statusMsg: String?
     @State private var errMsg: String?
@@ -29,248 +37,123 @@ public struct CampaignsStudioView: View {
     }
 
     private var selected: CampaignRecord? {
-        campaigns.first(where: { $0.id == selectedID }) ?? campaigns.first
+        guard !isCreatingNew else { return nil }
+        return campaigns.first(where: { $0.id == selectedID }) ?? campaigns.first
+    }
+
+    private var lockedProducts: [ProductRecord] {
+        products.filter { $0.isLocked }
     }
 
     public var body: some View {
         VStack(spacing: 0) {
-            WorkspaceHeader(
-                AppStrings.t("Campaigns", tr: "Kampanyalar"),
-                subtitle: AppStrings.t(
-                    "Guided brief-to-delivery pipeline: storyboard, consistent images, QA, narration, video & approved ZIP",
-                    tr: "Uçtan uca kampanya hattı: storyboard, tutarlı görseller, QA, seslendirme, video ve onaylı ZIP"
-                )
-            ) {
-                if isWorking { ProgressView().controlSize(.small) }
-            }
             if let errMsg { ErrorBanner(message: errMsg) { self.errMsg = nil } }
             if let statusMsg {
-                HStack {
-                    Image(systemName: "checkmark.circle").foregroundStyle(theme.success)
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.success)
                     Text(statusMsg).font(AppTypography.secondary).foregroundStyle(theme.textSecondary)
                     Spacer()
+                    Button { self.statusMsg = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
                 }
-                .padding(.horizontal, Spacing.lg).padding(.vertical, Spacing.xs).background(theme.elevated)
+                .padding(.horizontal, Spacing.lg)
+                .padding(.vertical, 8)
+                .background(theme.elevated)
             }
 
             HSplitView {
+                // Left Sidebar: Clean Campaign List + New Campaign button
                 VStack(spacing: 0) {
-                    List(campaigns, selection: $selectedID) { c in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack {
-                                Text(c.name).font(AppTypography.body.weight(.medium))
-                                Spacer()
-                                StatusBadge(c.status.uppercased(), tone: c.status == "approved" ? .success : (c.status == "running" ? .accent : .neutral))
-                            }
-                            Text("\(c.language.uppercased()) · \(c.aspect) · \(c.sceneCount) scenes · \(c.currentStage)")
-                                .font(AppTypography.metadata).foregroundStyle(theme.textMuted)
+                    HStack {
+                        Text(AppStrings.t("Campaigns", tr: "Kampanyalar"))
+                            .font(.system(size: 14, weight: .semibold))
+                        Spacer()
+                        Button {
+                            beginNewCampaign()
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 13, weight: .semibold))
                         }
-                        .tag(c.id)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .tint(theme.accent)
+                        .help(AppStrings.t("New Campaign", tr: "Yeni Kampanya"))
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+
                     Divider()
-                    VStack(spacing: Spacing.xs) {
-                        TextField(AppStrings.t("Campaign name", tr: "Kampanya adı"), text: $newName).textFieldStyle(.roundedBorder)
-                        TextField(AppStrings.t("Brief", tr: "Kampanya özeti"), text: $newBrief).textFieldStyle(.roundedBorder)
-                        HStack(spacing: Spacing.xs) {
-                            Picker("", selection: $newLanguage) {
-                                Text("TR").tag("tr")
-                                Text("EN").tag("en")
-                            }.labelsHidden()
-                            Picker("", selection: $newAspect) {
-                                Text("9:16").tag("9:16")
-                                Text("1:1").tag("1:1")
-                                Text("16:9").tag("16:9")
-                            }.labelsHidden()
-                        }
-                        HStack {
-                            Text(AppStrings.t("Scenes", tr: "Sahne sayısı"))
-                                .font(AppTypography.metadata)
-                                .foregroundStyle(theme.textSecondary)
-                            Spacer()
-                            Text("\(newScenes)")
-                                .font(AppTypography.mono)
-                                .monospacedDigit()
-                                .frame(minWidth: 18, alignment: .trailing)
-                            Stepper("", value: $newScenes, in: 1...8)
-                                .labelsHidden()
-                                .fixedSize()
-                        }
-                        Picker(AppStrings.t("Character", tr: "Karakter"), selection: $newCharID) {
-                            Text(AppStrings.t("No character", tr: "Karakter yok")).tag(String?.none)
-                            ForEach(vm.characters) { c in Text(c.name).tag(Optional(c.id)) }
-                        }
-                        Picker(AppStrings.t("Product", tr: "Ürün"), selection: $newProdID) {
-                            Text(AppStrings.t("No product", tr: "Ürün yok")).tag(String?.none)
-                            ForEach(products) { p in Text(p.isLocked ? "🔒 \(p.name)" : p.name).tag(Optional(p.id)) }
-                        }
-                        if newCharID == nil && newProdID == nil {
-                            Text(AppStrings.t("Tip: lock a product or character for consistent scenes.", tr: "İpucu: tutarlı sahneler için kilitli ürün veya karakter seçin."))
-                                .font(AppTypography.metadata)
-                                .foregroundStyle(theme.warning)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        Button(AppStrings.t("Create Campaign", tr: "Kampanya Oluştur")) {
-                            Task { await createCampaign() }
-                        }
-                        .buttonStyle(.borderedProminent).tint(theme.accent)
-                        .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || newBrief.trimmingCharacters(in: .whitespaces).isEmpty || isWorking)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                    .padding(Spacing.sm).background(theme.surface)
-                }
-                .frame(minWidth: 260, maxWidth: 320)
 
-                ScrollView {
-                    if let c = selected {
-                        VStack(alignment: .leading, spacing: Spacing.lg) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(c.name).font(AppTypography.sectionTitle)
-                                    Text(c.brief).font(AppTypography.secondary).foregroundStyle(theme.textSecondary)
+                    if campaigns.isEmpty {
+                        VStack(spacing: 8) {
+                            Spacer()
+                            Image(systemName: "rectangle.stack")
+                                .font(.title2).foregroundStyle(theme.textMuted)
+                            Text(AppStrings.t("No campaigns yet", tr: "Henüz kampanya yok"))
+                                .font(AppTypography.secondary).foregroundStyle(theme.textMuted)
+                            Spacer()
+                        }
+                        .frame(maxWidth: .infinity)
+                    } else {
+                        List(campaigns, selection: Binding(
+                            get: { isCreatingNew ? nil : selectedID },
+                            set: { id in
+                                selectedID = id
+                                isCreatingNew = false
+                            }
+                        )) { c in
+                            HStack(spacing: 10) {
+                                Circle()
+                                    .fill(statusColor(c.status))
+                                    .frame(width: 8, height: 8)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(c.name)
+                                        .font(AppTypography.body.weight(.medium))
+                                        .lineLimit(1)
+                                    Text("\(friendlyStatus(c.status)) · \(c.aspect) · \(c.language.uppercased())")
+                                        .font(AppTypography.metadata)
+                                        .foregroundStyle(theme.textMuted)
                                 }
                                 Spacer()
-                                Button(AppStrings.t("Duplicate", tr: "Çoğalt")) { Task { await duplicateCampaign(c.id) } }
-                                    .buttonStyle(.bordered)
-                                Button(AppStrings.t("Delete", tr: "Sil"), role: .destructive) { pendingDelete = c }
-                                    .buttonStyle(.bordered)
                             }
-
-                            InspectorSection(AppStrings.t("Pipeline Steps", tr: "Üretim Aşamaları")) {
-                                HStack(spacing: Spacing.sm) {
-                                    Button(AppStrings.t("1. Plan Storyboard", tr: "1. Storyboard Planla")) {
-                                        Task { await runStep("POST", path: "campaigns/\(c.id)/plan", body: [:], label: "Storyboard planned") }
-                                    }
-                                    .buttonStyle(.bordered).disabled(isWorking)
-                                    Button(AppStrings.t("2. Generate Scenes", tr: "2. Sahneleri Üret")) {
-                                        Task { await runStep("POST", path: "campaigns/\(c.id)/generate-scenes", body: [:], label: "Scene jobs queued") }
-                                    }
-                                    .buttonStyle(.bordered).disabled(isWorking)
-                                    Button(AppStrings.t("3. Narrate", tr: "3. Seslendir")) {
-                                        Task { await runStep("POST", path: "campaigns/\(c.id)/narrate", body: [:], label: "Narration generated") }
-                                    }
-                                    .buttonStyle(.bordered).disabled(isWorking)
-                                    Button(AppStrings.t("4. Assemble Video", tr: "4. Video Oluştur")) {
-                                        Task { await runStep("POST", path: "campaigns/\(c.id)/assemble-video", body: ["scene_duration_s": 3.0, "quality": "720p"], label: "Video assembled") }
-                                    }
-                                    .buttonStyle(.bordered).disabled(isWorking)
-                                    Button(AppStrings.t("5. Approve", tr: "5. Onayla")) {
-                                        Task { await runStep("POST", path: "campaigns/\(c.id)/approve", body: ["approved": true], label: "Campaign approved") }
-                                    }
-                                    .buttonStyle(.borderedProminent).tint(theme.accent).disabled(isWorking)
-                                }
-                                HStack(spacing: Spacing.sm) {
-                                    Button(AppStrings.t("Run Auto", tr: "Otomatik Çalıştır")) {
-                                        Task { await runStep("POST", path: "campaigns/\(c.id)/run-auto", body: [:], label: "Auto execution started") }
-                                    }
-                                    .buttonStyle(.borderedProminent).tint(theme.accent).disabled(isWorking)
-                                    Button(AppStrings.t("Auto-Advance", tr: "Sonraki Aşama")) {
-                                        Task { await runStep("POST", path: "campaigns/\(c.id)/advance", body: [:], label: "Advanced campaign stage") }
-                                    }
-                                    .buttonStyle(.bordered).disabled(isWorking)
-                                    Button(AppStrings.t("Cancel", tr: "Durdur"), role: .destructive) {
-                                        Task { await runStep("POST", path: "campaigns/\(c.id)/cancel", label: "Campaign cancelled") }
-                                    }
-                                    .buttonStyle(.bordered).disabled(isWorking || c.status == "cancelled")
-                                    Button(AppStrings.t("Resume", tr: "Devam Et")) {
-                                        Task { await runStep("POST", path: "campaigns/\(c.id)/resume", label: "Campaign resumed") }
-                                    }
-                                    .buttonStyle(.bordered).disabled(isWorking || c.status != "cancelled")
-                                    Spacer()
-                                    Button(AppStrings.t("Export Internal ZIP", tr: "Dahili ZIP")) {
-                                        Task { await exportZip(c.id, mode: "internal") }
-                                    }
-                                    .buttonStyle(.bordered).disabled(isWorking)
-                                    Button(AppStrings.t("Export Commercial ZIP", tr: "Ticari ZIP")) {
-                                        Task { await exportZip(c.id, mode: "commercial") }
-                                    }
-                                    .buttonStyle(.bordered).disabled(isWorking)
-                                }
-                            }
-
-                            if !c.adCopy.isEmpty || !c.narrationScript.isEmpty {
-                                InspectorSection(AppStrings.t("Copy & Narration", tr: "Reklam Metni & Seslendirme")) {
-                                    if !c.adCopy.isEmpty { Text(c.adCopy).font(AppTypography.body) }
-                                    if !c.narrationScript.isEmpty { Text(c.narrationScript).font(AppTypography.metadata).foregroundStyle(theme.textSecondary) }
-                                }
-                            }
-
-                            if let rid = c.videoRenderID {
-                                InspectorSection(AppStrings.t("Video Preview", tr: "Video Önizleme")) {
-                                    Group {
-                                        if let player = cachedPlayer, cachedRenderID == rid {
-                                            AppKitVideoPlayer(player: player)
-                                        } else {
-                                            ProgressView(AppStrings.t("Loading authenticated video…", tr: "Video yükleniyor…"))
-                                                .frame(maxWidth: .infinity)
-                                        }
-                                    }
-                                    .frame(height: 280)
-                                    .background(Color.black)
-                                    .cornerRadius(Radii.preview)
-                                    .task(id: rid) { await loadCampaignVideo(renderID: rid) }
-                                }
-                            }
-
-                            InspectorSection(AppStrings.t("Campaign Items (\(c.items.count))", tr: "Kampanya Öğeleri (\(c.items.count))")) {
-                                if c.items.isEmpty {
-                                    Text(AppStrings.t("No generated items yet.", tr: "Henüz üretilmiş öğe yok."))
-                                        .font(AppTypography.secondary).foregroundStyle(theme.textMuted)
-                                } else {
-                                    ForEach(c.items) { item in
-                                        HStack(spacing: Spacing.sm) {
-                                            if let aid = item.assetID {
-                                                Group {
-                                                    if let img = vm.thumbnails[aid] {
-                                                        Image(nsImage: img).resizable().scaledToFill()
-                                                    } else {
-                                                        theme.elevated.task(id: aid) { await vm.loadThumbnail(for: aid) }
-                                                    }
-                                                }
-                                                .frame(width: 44, height: 44).clipped().cornerRadius(6)
-                                            }
-                                            Text("#\(item.sceneIndex + 1) · \(item.kind)").font(AppTypography.mono)
-                                            if let aid = item.assetID {
-                                                Text(String(aid.prefix(8))).font(AppTypography.mono).foregroundStyle(theme.textMuted)
-                                            }
-                                            Spacer()
-                                            StatusBadge(item.qaStatus.uppercased(), tone: item.qaStatus == "passed" ? .success : (item.qaStatus == "inconsistent" ? .error : (item.qaStatus == "uncertain" ? .warning : .neutral)))
-                                            Button(AppStrings.t("VLM QA", tr: "VLM QA")) {
-                                                Task { await runStep("POST", path: "campaigns/\(c.id)/qa", body: ["item_id": item.id, "run_vlm": true], label: "VLM QA completed") }
-                                            }
-                                            .buttonStyle(.bordered).controlSize(.small).disabled(isWorking || item.assetID == nil)
-                                            Button(AppStrings.t("Pass QA", tr: "QA Geç")) {
-                                                Task { await runStep("POST", path: "campaigns/\(c.id)/qa", body: ["item_id": item.id, "status": "passed", "summary": "QA passed by owner"], label: "Marked QA passed") }
-                                            }
-                                            .buttonStyle(.bordered).controlSize(.small).disabled(isWorking)
-                                            Button(AppStrings.t("Flag", tr: "Tutarsız")) {
-                                                Task { await runStep("POST", path: "campaigns/\(c.id)/qa", body: ["item_id": item.id, "status": "inconsistent", "summary": "Owner flagged inconsistent"], label: "Marked inconsistent") }
-                                            }
-                                            .buttonStyle(.bordered).controlSize(.small).disabled(isWorking)
-                                            Button(AppStrings.t("Regen", tr: "Yeniden")) {
-                                                Task { await runStep("POST", path: "campaigns/\(c.id)/items/\(item.id)/regenerate", body: [:], label: "Scene regeneration queued") }
-                                            }
-                                            .buttonStyle(.bordered).controlSize(.small).disabled(isWorking)
-                                        }
-                                    }
-                                }
-                            }
+                            .padding(.vertical, 3)
+                            .tag(c.id)
                         }
-                        .padding(Spacing.xl)
-                    } else {
-                        EmptyStateCard(
-                            icon: "rectangle.stack.badge.play",
-                            title: AppStrings.t("No Campaign Selected", tr: "Kampanya Seçilmedi"),
-                            message: AppStrings.t("Create a campaign linking a character and locked product to produce a complete package.", tr: "Tam bir paket üretmek için karakter ve kilitli ürün bağlı bir kampanya oluşturun.")
-                        )
+                    }
+
+                    Divider()
+
+                    Button {
+                        beginNewCampaign()
+                    } label: {
+                        Label(AppStrings.t("New Campaign", tr: "Yeni Kampanya"), systemImage: "plus.circle.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .padding(12)
+                }
+                .frame(minWidth: 230, idealWidth: 260, maxWidth: 300)
+                .background(theme.sidebar)
+
+                // Main Content Canvas
+                ScrollView {
+                    if isCreatingNew || campaigns.isEmpty {
+                        newCampaignWizard
+                    } else if let c = selected {
+                        campaignWorkspace(c)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(theme.canvas)
             }
         }
         .background(theme.canvas)
-        .task { await reload() }
+        .task(id: vm.isConnected) {
+            guard vm.isConnected else { return }
+            await reload()
+        }
         .task(id: selected?.status == "running") {
             while !Task.isCancelled && selected?.status == "running" {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
                 await reload()
             }
         }
@@ -287,6 +170,639 @@ public struct CampaignsStudioView: View {
             Button(AppStrings.t("Cancel", tr: "İptal"), role: .cancel) { pendingDelete = nil }
         }
     }
+
+    // MARK: - Guided New Campaign Wizard (2 Calm Steps)
+
+    private var newCampaignWizard: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            // Header
+            VStack(alignment: .leading, spacing: 6) {
+                Text(AppStrings.t("Create a Campaign", tr: "Yeni Kampanya Oluştur"))
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                Text(AppStrings.t(
+                    "Describe your idea, pick a format, and let MyGent generate consistent scenes, voiceover, and video.",
+                    tr: "Fikrini yaz, formatı seç; MyGent tutarlı görseller, seslendirme ve videoyu tek akışta üretsin."
+                ))
+                .font(AppTypography.body)
+                .foregroundStyle(theme.textSecondary)
+            }
+
+            // 2-step indicator
+            HStack(spacing: 12) {
+                stepChip(number: 1, title: AppStrings.t("Product & Idea", tr: "Ürün & Fikir"), active: wizardStep == 1, completed: wizardStep > 1) {
+                    wizardStep = 1
+                }
+                Rectangle().fill(theme.border).frame(height: 1).frame(maxWidth: 40)
+                stepChip(number: 2, title: AppStrings.t("Format & Start", tr: "Format & Başlat"), active: wizardStep == 2, completed: false) {
+                    if canAdvanceStep1 { wizardStep = 2 }
+                }
+                Spacer()
+            }
+
+            // Step Card
+            VStack(alignment: .leading, spacing: 18) {
+                if wizardStep == 1 {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(AppStrings.t("Campaign Name", tr: "Kampanya Adı"))
+                            .font(.system(size: 13, weight: .semibold))
+                        TextField(AppStrings.t("e.g. LUMEN Summer Launch", tr: "Örn. LUMEN Yaz Koleksiyonu"), text: $newName)
+                            .textFieldStyle(.roundedBorder)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(AppStrings.t("What should this campaign show?", tr: "Bu kampanya neyi göstersin?"))
+                            .font(.system(size: 13, weight: .semibold))
+                        TextEditor(text: $newBrief)
+                            .font(AppTypography.body)
+                            .frame(minHeight: 88, maxHeight: 130)
+                            .padding(6)
+                            .scrollContentBackground(.hidden)
+                            .background(theme.canvas)
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.border, lineWidth: 1))
+                            .cornerRadius(8)
+                    }
+
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(AppStrings.t("Product (recommended)", tr: "Ürün (önerilen)"))
+                                .font(.system(size: 13, weight: .semibold))
+                            Picker("", selection: $newProdID) {
+                                Text(AppStrings.t("No product selected", tr: "Ürün seçilmedi")).tag(String?.none)
+                                ForEach(products) { p in
+                                    Text(p.isLocked ? "🔒 \(p.name)" : p.name).tag(Optional(p.id))
+                                }
+                            }
+                            .labelsHidden()
+                            if newProdID == nil {
+                                Text(AppStrings.t("Lock a product in Products so every scene shows the same item.", tr: "Tüm sahnelerde aynı ürün kalsın diye Ürünler bölümünden bir ürün kilitle."))
+                                    .font(AppTypography.metadata)
+                                    .foregroundStyle(theme.warning)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(AppStrings.t("Character (optional)", tr: "Karakter (isteğe bağlı)"))
+                                .font(.system(size: 13, weight: .semibold))
+                            Picker("", selection: $newCharID) {
+                                Text(AppStrings.t("No character", tr: "Karakter kullanma")).tag(String?.none)
+                                ForEach(vm.characters) { c in
+                                    Text(c.name).tag(Optional(c.id))
+                                }
+                            }
+                            .labelsHidden()
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    Divider()
+
+                    HStack {
+                        if !campaigns.isEmpty {
+                            Button(AppStrings.t("Cancel", tr: "İptal")) {
+                                isCreatingNew = false
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        Spacer()
+                        Button {
+                            wizardStep = 2
+                        } label: {
+                            Label(AppStrings.t("Continue", tr: "Devam Et"), systemImage: "arrow.right")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .tint(theme.accent)
+                        .disabled(!canAdvanceStep1)
+                    }
+                } else {
+                    // Step 2: Format, Language, Scenes, Start
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(AppStrings.t("Choose Format", tr: "Format Seç"))
+                            .font(.system(size: 13, weight: .semibold))
+                        HStack(spacing: 12) {
+                            formatCard("9:16", title: "9:16 Reels", subtitle: AppStrings.t("Instagram / TikTok / Shorts", tr: "Reels / TikTok / Shorts"), w: 18, h: 30)
+                            formatCard("1:1", title: "1:1 Kare", subtitle: AppStrings.t("Social Feed Post", tr: "Sosyal Medya Gönderisi"), w: 26, h: 26)
+                            formatCard("16:9", title: "16:9 YouTube", subtitle: AppStrings.t("Widescreen Video", tr: "Yatay Video"), w: 32, h: 18)
+                        }
+                    }
+
+                    HStack(spacing: 24) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(AppStrings.t("Language", tr: "Dil"))
+                                .font(.system(size: 13, weight: .semibold))
+                            Picker("", selection: $newLanguage) {
+                                Text("Türkçe").tag("tr")
+                                Text("English").tag("en")
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 190)
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(AppStrings.t("Scenes", tr: "Sahne Sayısı"))
+                                .font(.system(size: 13, weight: .semibold))
+                            HStack(spacing: 10) {
+                                Text("\(newScenes)")
+                                    .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                                    .frame(minWidth: 20)
+                                Stepper("", value: $newScenes, in: 1...6)
+                                    .labelsHidden()
+                                    .fixedSize()
+                            }
+                        }
+                        Spacer()
+                    }
+
+                    HStack(spacing: 8) {
+                        Image(systemName: "clock")
+                            .foregroundStyle(theme.textMuted)
+                        Text(AppStrings.t(
+                            "Runs locally on your Mac. Estimated ~2–5 min per scene depending on format.",
+                            tr: "Tamamen Mac'inde yerel olarak üretilir. Formata göre sahne başı tahmini ~2–5 dk sürer."
+                        ))
+                        .font(AppTypography.metadata)
+                        .foregroundStyle(theme.textSecondary)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(theme.canvas)
+                    .cornerRadius(8)
+
+                    Divider()
+
+                    HStack {
+                        Button(AppStrings.t("Back", tr: "Geri")) {
+                            wizardStep = 1
+                        }
+                        .buttonStyle(.bordered)
+                        Spacer()
+                        Button {
+                            Task { await createAndStartCampaign() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if isWorking { ProgressView().controlSize(.small) }
+                                Text(AppStrings.t("Create & Start", tr: "Oluştur ve Başlat"))
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .tint(theme.accent)
+                        .disabled(isWorking || !canAdvanceStep1)
+                    }
+                }
+            }
+            .padding(24)
+            .background(theme.surface)
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.border, lineWidth: 1))
+            .cornerRadius(16)
+        }
+        .padding(36)
+        .frame(maxWidth: 720, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
+    }
+
+    // MARK: - Active Campaign 4-Step Workspace
+
+    private func campaignWorkspace(_ c: CampaignRecord) -> some View {
+        let stage = activeStageNumber(c)
+        return VStack(alignment: .leading, spacing: 24) {
+            // Top Title Bar
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 10) {
+                        Text(c.name)
+                            .font(.system(size: 24, weight: .semibold, design: .rounded))
+                        StatusBadge(friendlyStatus(c.status), tone: statusTone(c.status))
+                    }
+                    Text(c.brief)
+                        .font(AppTypography.secondary)
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(2)
+                }
+                Spacer()
+                if isWorking || c.status == "running" {
+                    ProgressView().controlSize(.small)
+                }
+                Menu {
+                    Button(AppStrings.t("Duplicate", tr: "Çoğalt")) { Task { await duplicateCampaign(c.id) } }
+                    Divider()
+                    Button(AppStrings.t("Delete Campaign", tr: "Kampanyayı Sil"), role: .destructive) { pendingDelete = c }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.title3)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+
+            // 4-Step Progress Bar
+            HStack(spacing: 10) {
+                stepChip(number: 1, title: AppStrings.t("Idea", tr: "Fikir"), active: stage == 1, completed: stage > 1) {}
+                Rectangle().fill(stage > 1 ? theme.accent : theme.border).frame(height: 1.5)
+                stepChip(number: 2, title: AppStrings.t("Plan", tr: "Plan"), active: stage == 2, completed: stage > 2) {}
+                Rectangle().fill(stage > 2 ? theme.accent : theme.border).frame(height: 1.5)
+                stepChip(number: 3, title: AppStrings.t("Scenes", tr: "Görseller"), active: stage == 3, completed: stage > 3) {}
+                Rectangle().fill(stage > 3 ? theme.accent : theme.border).frame(height: 1.5)
+                stepChip(number: 4, title: AppStrings.t("Video & Export", tr: "Video & İndir"), active: stage == 4, completed: c.status == "approved") {}
+            }
+
+            // Single Clear Next-Action Banner
+            nextActionCard(c)
+
+            // Scene Gallery Grid
+            if !c.items.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(AppStrings.t("Scenes (\(c.items.count))", tr: "Sahneler (\(c.items.count))"))
+                        .font(.system(size: 15, weight: .semibold))
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 200, maximum: 280), spacing: 14)],
+                        spacing: 14
+                    ) {
+                        ForEach(c.items) { item in
+                            sceneCard(campaign: c, item: item)
+                        }
+                    }
+                }
+            }
+
+            // Video Preview + Copy & Narration
+            if let rid = c.videoRenderID {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(AppStrings.t("Final Video", tr: "Hazır Video"))
+                        .font(.system(size: 15, weight: .semibold))
+                    Group {
+                        if let player = cachedPlayer, cachedRenderID == rid {
+                            AppKitVideoPlayer(player: player)
+                        } else {
+                            ProgressView(AppStrings.t("Loading video…", tr: "Video yükleniyor…"))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    }
+                    .frame(height: 320)
+                    .background(Color.black)
+                    .cornerRadius(14)
+                    .task(id: rid) { await loadCampaignVideo(renderID: rid) }
+                }
+            }
+
+            if !c.adCopy.isEmpty || !c.narrationScript.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(AppStrings.t("Copy & Voiceover Script", tr: "Reklam Metni & Seslendirme"))
+                        .font(.system(size: 15, weight: .semibold))
+                    if !c.adCopy.isEmpty {
+                        Text(c.adCopy).font(AppTypography.body)
+                    }
+                    if !c.narrationScript.isEmpty {
+                        Text(c.narrationScript)
+                            .font(AppTypography.secondary)
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.surface)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border, lineWidth: 1))
+                .cornerRadius(12)
+            }
+
+            // Collapsed Advanced Controls (preserves 100% of power/manual endpoints)
+            DisclosureGroup(
+                AppStrings.t("Advanced Controls", tr: "Gelişmiş Kontroller"),
+                isExpanded: $showAdvanced
+            ) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Button(AppStrings.t("Plan Storyboard", tr: "Planla")) {
+                            Task { await runStep("POST", path: "campaigns/\(c.id)/plan", body: [:], label: "Storyboard planned") }
+                        }.buttonStyle(.bordered).disabled(isWorking)
+                        Button(AppStrings.t("Generate Scenes", tr: "Sahneleri Üret")) {
+                            Task { await runStep("POST", path: "campaigns/\(c.id)/generate-scenes", body: [:], label: "Scene jobs queued") }
+                        }.buttonStyle(.bordered).disabled(isWorking)
+                        Button(AppStrings.t("Narrate", tr: "Seslendir")) {
+                            Task { await runStep("POST", path: "campaigns/\(c.id)/narrate", body: [:], label: "Narration generated") }
+                        }.buttonStyle(.bordered).disabled(isWorking)
+                        Button(AppStrings.t("Assemble Video", tr: "Video Oluştur")) {
+                            Task { await runStep("POST", path: "campaigns/\(c.id)/assemble-video", body: ["scene_duration_s": 3.0, "quality": "720p"], label: "Video assembled") }
+                        }.buttonStyle(.bordered).disabled(isWorking)
+                    }
+                    HStack(spacing: 8) {
+                        Button(AppStrings.t("Run Auto", tr: "Otomatik Çalıştır")) {
+                            Task { await runStep("POST", path: "campaigns/\(c.id)/run-auto", body: [:], label: "Auto execution started") }
+                        }.buttonStyle(.bordered).disabled(isWorking)
+                        Button(AppStrings.t("Next Stage", tr: "Sonraki Aşama")) {
+                            Task { await runStep("POST", path: "campaigns/\(c.id)/advance", body: [:], label: "Advanced campaign stage") }
+                        }.buttonStyle(.bordered).disabled(isWorking)
+                        Button(AppStrings.t("Resume", tr: "Devam Et")) {
+                            Task { await runStep("POST", path: "campaigns/\(c.id)/resume", label: "Campaign resumed") }
+                        }.buttonStyle(.bordered).disabled(isWorking || c.status != "cancelled")
+                        Button(AppStrings.t("Cancel", tr: "Durdur"), role: .destructive) {
+                            Task { await runStep("POST", path: "campaigns/\(c.id)/cancel", label: "Campaign cancelled") }
+                        }.buttonStyle(.bordered).disabled(isWorking || c.status == "cancelled")
+                        Spacer()
+                        Button(AppStrings.t("Commercial ZIP", tr: "Ticari ZIP")) {
+                            Task { await exportZip(c.id, mode: "commercial") }
+                        }.buttonStyle(.bordered).disabled(isWorking)
+                    }
+                }
+                .padding(.top, 10)
+            }
+            .padding(14)
+            .background(theme.surface)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border, lineWidth: 1))
+            .cornerRadius(12)
+        }
+        .padding(32)
+        .frame(maxWidth: 960, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
+    }
+
+    // MARK: - Subviews
+
+    private func nextActionCard(_ c: CampaignRecord) -> some View {
+        let allPassed = !c.items.isEmpty && c.items.allSatisfy { $0.qaStatus == "passed" }
+        let hasVideo = c.videoRenderID != nil
+        let isRunning = c.status == "running"
+
+        return HStack(spacing: 16) {
+            if isRunning {
+                ProgressView().controlSize(.regular)
+            } else {
+                Image(systemName: c.status == "approved" ? "checkmark.seal.fill" : (hasVideo ? "film.stack" : "wand.and.stars"))
+                    .font(.system(size: 22))
+                    .foregroundStyle(c.status == "approved" ? theme.success : theme.accent)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                if isRunning {
+                    Text(AppStrings.t("Generating your campaign…", tr: "Kampanyan üretiliyor…"))
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(AppStrings.t("You can leave this running — progress updates automatically.", tr: "Bu ekran açık kalabilir — ilerleme otomatik güncellenir."))
+                        .font(AppTypography.metadata).foregroundStyle(theme.textSecondary)
+                } else if c.status == "approved" {
+                    Text(AppStrings.t("Ready to download", tr: "İndirmeye hazır"))
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(AppStrings.t("Your approved campaign package includes images, audio, and subtitled video.", tr: "Onaylı paketin görselleri, sesi ve altyazılı videoyu içeriyor."))
+                        .font(AppTypography.metadata).foregroundStyle(theme.textSecondary)
+                } else if hasVideo {
+                    Text(AppStrings.t("Video is ready for final review", tr: "Video son onaya hazır"))
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(AppStrings.t("Watch the preview below, then approve & download your package.", tr: "Aşağıdaki önizlemeyi izle, beğendiysen onayla ve ZIP olarak indir."))
+                        .font(AppTypography.metadata).foregroundStyle(theme.textSecondary)
+                } else if !c.items.isEmpty && !allPassed {
+                    Text(AppStrings.t("Review your generated scenes", tr: "Üretilen sahneleri kontrol et"))
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(AppStrings.t("Click 'Looks Good' on each scene you want to keep, or 'Regenerate' to try again.", tr: "Beğendiğin her sahnede 'Beğendim'e, değiştirmek istediğinde 'Yenile'ye bas."))
+                        .font(AppTypography.metadata).foregroundStyle(theme.textSecondary)
+                } else if allPassed && !hasVideo {
+                    Text(AppStrings.t("All scenes approved — build video", tr: "Tüm sahneler tamam — videoyu hazırla"))
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(AppStrings.t("Generate voiceover and assemble your subtitled video.", tr: "Seslendirmeyi üretip altyazılı videoyu birleştir."))
+                        .font(AppTypography.metadata).foregroundStyle(theme.textSecondary)
+                } else {
+                    Text(AppStrings.t("Ready to start production", tr: "Üretime başlamaya hazır"))
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(AppStrings.t("MyGent will plan the storyboard, create scenes, voiceover, and video.", tr: "MyGent senaryoyu planlar, görselleri, seslendirmeyi ve videoyu üretir."))
+                        .font(AppTypography.metadata).foregroundStyle(theme.textSecondary)
+                }
+            }
+
+            Spacer()
+
+            if isRunning {
+                Button(AppStrings.t("Stop", tr: "Durdur"), role: .destructive) {
+                    Task { await runStep("POST", path: "campaigns/\(c.id)/cancel", label: "Campaign stopped") }
+                }
+                .buttonStyle(.bordered)
+            } else if c.status == "approved" {
+                Button {
+                    Task { await exportZip(c.id, mode: "internal") }
+                } label: {
+                    Label(AppStrings.t("Download ZIP", tr: "ZIP İndir"), systemImage: "arrow.down.circle.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(theme.success)
+            } else if hasVideo {
+                Button {
+                    Task { await approveAndDownload(c.id) }
+                } label: {
+                    Label(AppStrings.t("Approve & Download", tr: "Onayla ve İndir"), systemImage: "checkmark.circle.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(theme.accent)
+                .disabled(isWorking)
+            } else if allPassed && !hasVideo {
+                Button {
+                    Task { await runStep("POST", path: "campaigns/\(c.id)/run-auto", body: [:], label: "Building narration & video") }
+                } label: {
+                    Label(AppStrings.t("Build Video", tr: "Videoyu Oluştur"), systemImage: "film")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(theme.accent)
+                .disabled(isWorking)
+            } else if c.items.isEmpty {
+                Button {
+                    Task { await runStep("POST", path: "campaigns/\(c.id)/run-auto", body: [:], label: "Production started") }
+                } label: {
+                    Label(AppStrings.t("Start Production", tr: "Üretimi Başlat"), systemImage: "play.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(theme.accent)
+                .disabled(isWorking)
+            }
+        }
+        .padding(16)
+        .background(theme.accent.opacity(0.08))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.accent.opacity(0.3), lineWidth: 1))
+        .cornerRadius(14)
+    }
+
+    private func sceneCard(campaign c: CampaignRecord, item: CampaignItemRecord) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack(alignment: .topTrailing) {
+                Group {
+                    if let aid = item.assetID {
+                        if let img = vm.thumbnails[aid] {
+                            Image(nsImage: img).resizable().scaledToFill()
+                        } else {
+                            theme.elevated
+                                .overlay(ProgressView().controlSize(.small))
+                                .task(id: aid) { await vm.loadThumbnail(for: aid) }
+                        }
+                    } else {
+                        theme.elevated
+                            .overlay(VStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text(AppStrings.t("Generating…", tr: "Üretiliyor…"))
+                                    .font(AppTypography.metadata).foregroundStyle(theme.textMuted)
+                            })
+                    }
+                }
+                .frame(height: 190)
+                .frame(maxWidth: .infinity)
+                .clipped()
+                .cornerRadius(10)
+
+                StatusBadge(friendlyQA(item.qaStatus), tone: qaTone(item.qaStatus))
+                    .padding(8)
+            }
+
+            HStack {
+                Text(AppStrings.t("Scene \(item.sceneIndex + 1)", tr: "Sahne \(item.sceneIndex + 1)"))
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    Task { await runStep("POST", path: "campaigns/\(c.id)/qa", body: ["item_id": item.id, "status": "passed", "summary": "QA passed by owner"], label: "Scene approved") }
+                } label: {
+                    Label(AppStrings.t("Looks Good", tr: "Beğendim"), systemImage: "checkmark")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(item.qaStatus == "passed" ? theme.success : theme.accent)
+                .controlSize(.small)
+                .disabled(isWorking || item.assetID == nil)
+
+                Button {
+                    Task { await runStep("POST", path: "campaigns/\(c.id)/items/\(item.id)/regenerate", body: [:], label: "Regenerating scene") }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help(AppStrings.t("Regenerate Scene", tr: "Sahneyi Yenile"))
+                .disabled(isWorking)
+            }
+        }
+        .padding(10)
+        .background(theme.surface)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.border, lineWidth: 1))
+        .cornerRadius(14)
+    }
+
+    private func formatCard(_ value: String, title: String, subtitle: String, w: CGFloat, h: CGFloat) -> some View {
+        let isSelected = newAspect == value
+        return Button {
+            newAspect = value
+        } label: {
+            VStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 4)
+                    .stroke(isSelected ? theme.accent : theme.textMuted, lineWidth: 2)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(isSelected ? theme.accent.opacity(0.18) : Color.clear))
+                    .frame(width: w, height: h)
+                    .frame(height: 32)
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.textPrimary)
+                Text(subtitle).font(AppTypography.metadata).foregroundStyle(theme.textSecondary).lineLimit(1)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .background(isSelected ? theme.accent.opacity(0.08) : theme.canvas)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(isSelected ? theme.accent : theme.border, lineWidth: isSelected ? 1.5 : 1))
+            .cornerRadius(12)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func stepChip(number: Int, title: String, active: Bool, completed: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(completed ? theme.success : (active ? theme.accent : theme.elevated))
+                        .frame(width: 22, height: 22)
+                    if completed {
+                        Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                    } else {
+                        Text("\(number)").font(.system(size: 11, weight: .bold)).foregroundStyle(active ? .white : theme.textSecondary)
+                    }
+                }
+                Text(title)
+                    .font(.system(size: 12, weight: active ? .semibold : .regular))
+                    .foregroundStyle(active ? theme.textPrimary : theme.textSecondary)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Helpers
+
+    private var canAdvanceStep1: Bool {
+        !newName.trimmingCharacters(in: .whitespaces).isEmpty
+            && !newBrief.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private func beginNewCampaign() {
+        isCreatingNew = true
+        wizardStep = 1
+        newName = ""
+        newBrief = ""
+        newCharID = nil
+        newProdID = lockedProducts.first?.id
+    }
+
+    private func activeStageNumber(_ c: CampaignRecord) -> Int {
+        if c.status == "approved" || c.videoRenderID != nil { return 4 }
+        if !c.items.isEmpty { return 3 }
+        if c.currentStage == "storyboard" || c.status == "planned" { return 2 }
+        return 1
+    }
+
+    private func friendlyStatus(_ status: String) -> String {
+        switch status {
+        case "approved": return AppStrings.t("Ready", tr: "Hazır")
+        case "running": return AppStrings.t("Generating", tr: "Üretiliyor")
+        case "awaiting_approval": return AppStrings.t("Needs Approval", tr: "Onay Bekliyor")
+        case "awaiting_human_review": return AppStrings.t("Review Scenes", tr: "Kontrol Bekliyor")
+        case "planned": return AppStrings.t("Planned", tr: "Planlandı")
+        case "cancelled": return AppStrings.t("Stopped", tr: "Durduruldu")
+        case "failed": return AppStrings.t("Needs Attention", tr: "Hata")
+        default: return AppStrings.t("Draft", tr: "Taslak")
+        }
+    }
+
+    private func statusColor(_ status: String) -> Color {
+        switch status {
+        case "approved": return theme.success
+        case "running": return theme.accent
+        case "awaiting_approval", "awaiting_human_review": return theme.warning
+        case "failed": return theme.error
+        default: return theme.textMuted
+        }
+    }
+
+    private func statusTone(_ status: String) -> BadgeTone {
+        switch status {
+        case "approved": return .success
+        case "running": return .accent
+        case "awaiting_approval", "awaiting_human_review": return .warning
+        case "failed": return .error
+        default: return .neutral
+        }
+    }
+
+    private func friendlyQA(_ qa: String) -> String {
+        switch qa {
+        case "passed": return AppStrings.t("Approved", tr: "Uygun")
+        case "inconsistent": return AppStrings.t("Retry", tr: "Yenile")
+        case "uncertain": return AppStrings.t("Review", tr: "Kontrol")
+        default: return AppStrings.t("Pending", tr: "Bekliyor")
+        }
+    }
+
+    private func qaTone(_ qa: String) -> BadgeTone {
+        switch qa {
+        case "passed": return .success
+        case "inconsistent": return .error
+        case "uncertain": return .warning
+        default: return .neutral
+        }
+    }
+
+    // MARK: - API Calls
 
     private func request(_ method: String, path: String, query: [String: String] = [:], body: [String: Any]? = nil) async throws -> Data {
         guard let base = URL(string: vm.serverURL) else { throw URLError(.badURL) }
@@ -328,14 +844,21 @@ public struct CampaignsStudioView: View {
             campaigns = try JSONDecoder().decode([CampaignRecord].self, from: try await cData)
             products = try JSONDecoder().decode([ProductRecord].self, from: try await pData)
             if selectedID == nil { selectedID = campaigns.first?.id }
+            if newProdID == nil { newProdID = lockedProducts.first?.id }
         } catch { errMsg = error.localizedDescription }
     }
 
-    private func createCampaign() async {
+    private func createAndStartCampaign() async {
         isWorking = true; errMsg = nil
         defer { isWorking = false }
         do {
-            var body: [String: Any] = ["name": newName, "brief": newBrief, "language": newLanguage, "aspect": newAspect, "scene_count": newScenes]
+            var body: [String: Any] = [
+                "name": newName.trimmingCharacters(in: .whitespaces),
+                "brief": newBrief.trimmingCharacters(in: .whitespaces),
+                "language": newLanguage,
+                "aspect": newAspect,
+                "scene_count": newScenes,
+            ]
             if let pid = vm.selectedProjectID { body["project_id"] = pid }
             if let cid = newCharID { body["character_id"] = cid }
             if let prod = newProdID { body["product_id"] = prod }
@@ -343,8 +866,20 @@ public struct CampaignsStudioView: View {
             let created = try JSONDecoder().decode(CampaignRecord.self, from: data)
             campaigns.insert(created, at: 0)
             selectedID = created.id
-            newName = ""; newBrief = ""
-            statusMsg = AppStrings.t("Created campaign \(created.name).", tr: "\(created.name) oluşturuldu.")
+            isCreatingNew = false
+            _ = try? await request("POST", path: "campaigns/\(created.id)/run-auto", body: [:])
+            statusMsg = AppStrings.t("Campaign created & started.", tr: "Kampanya oluşturuldu ve başlatıldı.")
+            await reload()
+        } catch { errMsg = error.localizedDescription }
+    }
+
+    private func approveAndDownload(_ id: String) async {
+        isWorking = true; errMsg = nil
+        defer { isWorking = false }
+        do {
+            _ = try await request("POST", path: "campaigns/\(id)/approve", body: ["approved": true])
+            await reload()
+            await exportZip(id, mode: "internal")
         } catch { errMsg = error.localizedDescription }
     }
 
@@ -354,6 +889,7 @@ public struct CampaignsStudioView: View {
             let dup = try JSONDecoder().decode(CampaignRecord.self, from: data)
             campaigns.insert(dup, at: 0)
             selectedID = dup.id
+            isCreatingNew = false
         } catch { errMsg = error.localizedDescription }
     }
 
