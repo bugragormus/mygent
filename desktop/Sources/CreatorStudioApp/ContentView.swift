@@ -1053,12 +1053,28 @@ public struct ContentView: View {
         return panel.runModal() == .OK ? panel.urls : nil
     }
 
+    private final class URLCollector: @unchecked Sendable {
+        private let lock = NSLock()
+        private var urls: [URL] = []
+
+        func append(_ url: URL) {
+            lock.lock()
+            urls.append(url)
+            lock.unlock()
+        }
+
+        func snapshot() -> [URL] {
+            lock.lock()
+            defer { lock.unlock() }
+            return urls
+        }
+    }
+
     private func handleDroppedFileURLs(_ providers: [NSItemProvider], onURLs: @escaping ([URL]) -> Void) -> Bool {
         let matching = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
         guard !matching.isEmpty else { return false }
         let group = DispatchGroup()
-        var collected: [URL] = []
-        let lock = NSLock()
+        let collector = URLCollector()
         for provider in matching {
             group.enter()
             provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
@@ -1066,19 +1082,16 @@ public struct ContentView: View {
                 if let data = item as? Data,
                    let url = URL(dataRepresentation: data, relativeTo: nil),
                    url.isFileURL {
-                    lock.lock()
-                    collected.append(url)
-                    lock.unlock()
+                    collector.append(url)
                 } else if let url = item as? URL, url.isFileURL {
-                    lock.lock()
-                    collected.append(url)
-                    lock.unlock()
+                    collector.append(url)
                 }
             }
         }
         group.notify(queue: .main) {
-            if !collected.isEmpty {
-                onURLs(collected)
+            let result = collector.snapshot()
+            if !result.isEmpty {
+                onURLs(result)
             }
         }
         return true

@@ -1029,6 +1029,51 @@ def register_phase9_routes(
         assert updated is not None
         return updated
 
+    @app.post("/campaigns/{campaign_id}/run-auto", dependencies=[Depends(require_auth)], status_code=202)
+    def run_campaign_auto(campaign_id: str) -> dict[str, Any]:
+        """Execute next concrete campaign stage(s) automatically, stopping at human QA/approval checkpoints."""
+        import threading
+
+        c = repo.campaigns.get_campaign(campaign_id)
+        if not c:
+            raise HTTPException(status_code=404, detail="Campaign not found")
+        if c.get("cancel_requested"):
+            raise HTTPException(status_code=409, detail={"code": "CAMPAIGN_CANCELLED", "message": "Resume campaign before running."})
+
+        def _worker() -> None:
+            try:
+                cur = repo.campaigns.get_campaign(campaign_id)
+                if not cur or cur.get("cancel_requested"):
+                    return
+                if not cur["storyboard"]:
+                    plan_campaign(campaign_id, CampaignPlanRequest())
+                    cur = repo.campaigns.get_campaign(campaign_id)
+                if not cur or cur.get("cancel_requested"):
+                    return
+                imgs = [i for i in cur["items"] if i["kind"] in ("image", "enhanced_image") and i.get("asset_id")]
+                if len(imgs) < cur["scene_count"]:
+                    generate_campaign_scenes(campaign_id, CampaignGenerateScenesRequest())
+                    return  # Scheduler worker transitions campaign to awaiting_human_review when scenes finish
+                if any(i["qa_status"] != "passed" for i in imgs):
+                    repo.campaigns.update_campaign(campaign_id, {"current_stage": "qa_review", "status": "awaiting_human_review"})
+                    return
+                if not cur.get("audio_asset_id"):
+                    narrate_campaign(campaign_id, CampaignNarrateRequest())
+                    cur = repo.campaigns.get_campaign(campaign_id)
+                if not cur or cur.get("cancel_requested"):
+                    return
+                if not cur.get("video_render_id"):
+                    assemble_campaign_video(campaign_id, CampaignAssembleRequest())
+                    return
+                if not cur["approval_state"].get("approved"):
+                    repo.campaigns.update_campaign(campaign_id, {"current_stage": "approval", "status": "awaiting_approval"})
+            except Exception as exc:
+                repo.campaigns.update_campaign(campaign_id, {"status": "failed", "error_message": str(exc)[:400]})
+
+        repo.campaigns.update_campaign(campaign_id, {"status": "running", "error_message": None})
+        threading.Thread(target=_worker, name=f"campaign-auto-{campaign_id[:8]}", daemon=True).start()
+        return {"campaign_id": campaign_id, "status": "running"}
+
     @app.get("/campaigns/{campaign_id}/export", dependencies=[Depends(require_auth)])
     def export_campaign_zip(
         campaign_id: str,
@@ -1042,40 +1087,66 @@ def register_phase9_routes(
                 status_code=400,
                 detail={"code": "CAMPAIGN_NOT_APPROVED", "message": "Campaign must be approved before exporting ZIP."},
             )
+        images_items = [i for i in c["items"] if i["kind"] in ("image", "enhanced_image") and i.get("asset_id")]
+        if len(images_items) < c["scene_count"]:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "INCOMPLETE_EXPORT", "message": f"Campaign has {len(images_items)}/{c['scene_count']} scene images."},
+            )
+        not_passed = [i for i in images_items if i["qa_status"] != "passed"]
+        if not_passed:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "QA_NOT_PASSED", "message": f"{len(not_passed)} scene item(s) have not passed QA."},
+            )
+        if not c.get("audio_asset_id") or not c.get("video_render_id"):
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "INCOMPLETE_EXPORT", "message": "Campaign is missing required narration audio or video render."},
+            )
         files_to_zip: list[tuple[str, Path, str, bool]] = []
         blocked: list[str] = []
-        for item in c["items"]:
-            aid = item.get("asset_id")
-            if not aid:
-                continue
+        for item in images_items:
+            aid = item["asset_id"]
             asset = repo.get_asset(aid)
             if not asset:
-                continue
+                raise HTTPException(status_code=404, detail={"code": "ASSET_MISSING", "message": f"Scene asset {aid} missing from database."})
             path = safe_resolve(cfg.assets_dir, asset.relative_path)
             if not path.exists():
-                continue
+                raise HTTPException(status_code=404, detail={"code": "ASSET_FILE_MISSING", "message": f"Scene file missing on disk for {aid}."})
+            live_sha = _sha256_file(path)
+            if live_sha != asset.sha256:
+                raise HTTPException(status_code=409, detail={"code": "INTEGRITY_MISMATCH", "message": f"SHA-256 mismatch for scene asset {aid}."})
             allowed = asset.commercial_status == CommercialStatus.ALLOWED
             if mode == "commercial" and not allowed:
                 blocked.append(aid)
-            files_to_zip.append((f"images/{asset.id}{path.suffix}", path, asset.sha256, allowed))
-        if c["audio_asset_id"]:
-            a_row = repo.audio.get_audio_asset(c["audio_asset_id"])
-            if a_row:
-                ap = safe_resolve(cfg.assets_dir, a_row["relative_path"])
-                if ap.exists():
-                    allowed = a_row.get("commercial_status") == "allowed"
-                    if mode == "commercial" and not allowed:
-                        blocked.append(c["audio_asset_id"])
-                    files_to_zip.append((f"audio/{ap.name}", ap, a_row["sha256"], allowed))
-        if c["video_render_id"]:
-            v_row = repo.video.get_render(c["video_render_id"])
-            if v_row:
-                vp = safe_resolve(cfg.assets_dir, v_row["relative_path"])
-                if vp.exists():
-                    allowed = bool(v_row.get("commercial_allowed"))
-                    if mode == "commercial" and not allowed:
-                        blocked.append(c["video_render_id"])
-                    files_to_zip.append((f"video/{vp.name}", vp, v_row["sha256"], allowed))
+            files_to_zip.append((f"images/{asset.id}{path.suffix}", path, live_sha, allowed))
+        a_row = repo.audio.get_audio_asset(c["audio_asset_id"])
+        if not a_row:
+            raise HTTPException(status_code=404, detail={"code": "AUDIO_MISSING", "message": "Narration audio missing from database."})
+        ap = safe_resolve(cfg.assets_dir, a_row["relative_path"])
+        if not ap.exists():
+            raise HTTPException(status_code=404, detail={"code": "AUDIO_FILE_MISSING", "message": "Narration audio file missing on disk."})
+        live_a_sha = _sha256_file(ap)
+        if a_row.get("sha256") and a_row["sha256"] != "0" * 64 and live_a_sha != a_row["sha256"]:
+            raise HTTPException(status_code=409, detail={"code": "INTEGRITY_MISMATCH", "message": "SHA-256 mismatch for narration audio."})
+        allowed_a = a_row.get("commercial_status") == "allowed"
+        if mode == "commercial" and not allowed_a:
+            blocked.append(c["audio_asset_id"])
+        files_to_zip.append((f"audio/{ap.name}", ap, live_a_sha, allowed_a))
+        v_row = repo.video.get_render(c["video_render_id"])
+        if not v_row:
+            raise HTTPException(status_code=404, detail={"code": "VIDEO_MISSING", "message": "Video render missing from database."})
+        vp = safe_resolve(cfg.assets_dir, v_row["relative_path"])
+        if not vp.exists():
+            raise HTTPException(status_code=404, detail={"code": "VIDEO_FILE_MISSING", "message": "Video render file missing on disk."})
+        live_v_sha = _sha256_file(vp)
+        if v_row.get("sha256") and live_v_sha != v_row["sha256"]:
+            raise HTTPException(status_code=409, detail={"code": "INTEGRITY_MISMATCH", "message": "SHA-256 mismatch for video render."})
+        allowed_v = bool(v_row.get("commercial_allowed"))
+        if mode == "commercial" and not allowed_v:
+            blocked.append(c["video_render_id"])
+        files_to_zip.append((f"video/{vp.name}", vp, live_v_sha, allowed_v))
         if mode == "commercial" and blocked:
             raise HTTPException(
                 status_code=403,

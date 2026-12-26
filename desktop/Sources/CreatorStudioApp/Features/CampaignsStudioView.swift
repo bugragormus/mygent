@@ -141,6 +141,10 @@ public struct CampaignsStudioView: View {
                                     .buttonStyle(.borderedProminent).tint(theme.accent).disabled(isWorking)
                                 }
                                 HStack(spacing: Spacing.sm) {
+                                    Button(AppStrings.t("Run Auto", tr: "Otomatik Çalıştır")) {
+                                        Task { await runStep("POST", path: "campaigns/\(c.id)/run-auto", body: [:], label: "Auto execution started") }
+                                    }
+                                    .buttonStyle(.borderedProminent).tint(theme.accent).disabled(isWorking)
                                     Button(AppStrings.t("Auto-Advance", tr: "Sonraki Aşama")) {
                                         Task { await runStep("POST", path: "campaigns/\(c.id)/advance", body: [:], label: "Advanced campaign stage") }
                                     }
