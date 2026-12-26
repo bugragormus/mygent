@@ -61,7 +61,7 @@ public struct DatasetTrainingStudioView: View {
     @State private var statusMsg: String?
     @State private var errMsg: String?
 
-    private let splits = ["train", "val", "eval"]
+    private let splits = ["train", "validation", "held_out_eval"]
     private let baseModels = [
         ("flux2-klein-4b-q4", "flux2"),
         ("z-image-turbo-q4", "zimage"),

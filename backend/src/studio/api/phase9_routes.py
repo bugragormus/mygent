@@ -134,10 +134,19 @@ class CampaignPlanRequest(BaseModel):
 
 class CampaignGenerateScenesRequest(BaseModel):
     model_id: str = "flux2-klein-4b-q4"
-    width: int = Field(default=512, ge=256, le=1024)
-    height: int = Field(default=512, ge=256, le=1024)
+    width: int | None = Field(default=None, ge=256, le=1024)
+    height: int | None = Field(default=None, ge=256, le=1024)
     steps: int = Field(default=4, ge=1, le=20)
     seed: int = Field(default=404, ge=0)
+
+
+def _aspect_to_size(aspect: str) -> tuple[int, int]:
+    """Return fast, 64px-aligned inference dimensions matching the campaign aspect ratio."""
+    return {
+        "9:16": (512, 896),
+        "16:9": (896, 512),
+        "1:1": (512, 512),
+    }.get(aspect, (512, 512))
 
 
 class CampaignQARequest(BaseModel):
@@ -676,6 +685,9 @@ def register_phase9_routes(
         _invalidate_downstream(repo, campaign_id, "scene_regeneration")
         jobs: list[dict[str, Any]] = []
         created_items: list[dict[str, Any]] = []
+        default_w, default_h = _aspect_to_size(c.get("aspect", "9:16"))
+        gen_w = body.width if body.width is not None else default_w
+        gen_h = body.height if body.height is not None else default_h
         for idx, sc in enumerate(scenes):
             prompt = str(sc.get("visual_prompt") or c["brief"])
             item = repo.campaigns.add_item(
@@ -690,8 +702,8 @@ def register_phase9_routes(
             req = GenerationRequest(
                 model_id=body.model_id,
                 prompt=prompt,
-                width=body.width,
-                height=body.height,
+                width=gen_w,
+                height=gen_h,
                 steps=body.steps,
                 seed=body.seed + idx,
                 project_id=c["project_id"],
@@ -752,11 +764,14 @@ def register_phase9_routes(
             {"asset_id": None, "qa_status": "pending", "qa_summary": f"Regeneration attempt {retries}/{MAX_ITEM_RETRIES}", "metadata": meta},
         )
         _invalidate_downstream(repo, campaign_id, f"scene_regenerated_{item_id[:8]}")
+        default_w, default_h = _aspect_to_size(c.get("aspect", "9:16"))
+        gen_w = body.width if body.width is not None else default_w
+        gen_h = body.height if body.height is not None else default_h
         req = GenerationRequest(
             model_id=body.model_id,
             prompt=target["prompt"] or c["brief"],
-            width=body.width,
-            height=body.height,
+            width=gen_w,
+            height=gen_h,
             steps=body.steps,
             seed=body.seed + target["scene_index"] + retries * 100,
             project_id=c["project_id"],

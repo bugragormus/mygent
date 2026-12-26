@@ -176,11 +176,8 @@ public struct ContentView: View {
         .environment(\.theme, theme)
         .preferredColorScheme(activeAppearance.colorScheme)
         .frame(minWidth: 1000, minHeight: 680)
-        .onAppear {
-            let managedPy = "\(NSHomeDirectory())/Library/Application Support/MyGent/backend/.venv/bin/python"
-            if !vm.isConnected && !FileManager.default.isExecutableFile(atPath: managedPy) {
-                selection = .setup
-            }
+        .task {
+            await autoStartBackendIfNeeded()
         }
         .onDisappear { backend.stop() }
         .confirmationDialog(
@@ -219,6 +216,47 @@ public struct ContentView: View {
             }
             Button(AppStrings.t("Cancel", tr: "İptal"), role: .cancel) { pendingDeleteCharacter = nil }
         }
+    }
+
+    private func probeHealth() async -> Bool {
+        guard let url = URL(string: vm.serverURL)?.appendingPathComponent("health") else { return false }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 1.5
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse else { return false }
+        return http.statusCode == 200
+    }
+
+    private func autoStartBackendIfNeeded() async {
+        // Fast unauthenticated probe first (avoids error banner flash if already running).
+        if await probeHealth() {
+            await vm.refreshAll()
+            return
+        }
+
+        let managedPy = "\(NSHomeDirectory())/Library/Application Support/MyGent/backend/.venv/bin/python"
+        guard FileManager.default.isExecutableFile(atPath: managedPy) else {
+            selection = .setup
+            return
+        }
+
+        // Ensure a persistent session token exists before launching managed backend.
+        if vm.sessionToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let bytes = (0..<24).map { _ in UInt8.random(in: 0...255) }
+            vm.sessionToken = bytes.map { String(format: "%02x", $0) }.joined()
+            vm.saveTokenToKeychain()
+        }
+        backend.startIfNeeded(repoRoot: "", token: vm.sessionToken)
+
+        // Poll /health quickly while FastAPI initializes.
+        for _ in 0..<30 {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            if await probeHealth() {
+                await vm.refreshAll()
+                return
+            }
+        }
+        await vm.refreshAll()
     }
 
     private func sidebarRow(_ section: SidebarSection) -> some View {

@@ -103,6 +103,12 @@ public struct CampaignsStudioView: View {
                             Text(AppStrings.t("No product", tr: "Ürün yok")).tag(String?.none)
                             ForEach(products) { p in Text(p.isLocked ? "🔒 \(p.name)" : p.name).tag(Optional(p.id)) }
                         }
+                        if newCharID == nil && newProdID == nil {
+                            Text(AppStrings.t("Tip: lock a product or character for consistent scenes.", tr: "İpucu: tutarlı sahneler için kilitli ürün veya karakter seçin."))
+                                .font(AppTypography.metadata)
+                                .foregroundStyle(theme.warning)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                         Button(AppStrings.t("Create Campaign", tr: "Kampanya Oluştur")) {
                             Task { await createCampaign() }
                         }
@@ -232,8 +238,8 @@ public struct CampaignsStudioView: View {
                                                 Task { await runStep("POST", path: "campaigns/\(c.id)/qa", body: ["item_id": item.id, "run_vlm": true], label: "VLM QA completed") }
                                             }
                                             .buttonStyle(.bordered).controlSize(.small).disabled(isWorking || item.assetID == nil)
-                                            Button(AppStrings.t("Pass", tr: "Onayla")) {
-                                                Task { await runStep("POST", path: "campaigns/\(c.id)/qa", body: ["item_id": item.id, "status": "passed", "summary": "Owner approved"], label: "Marked passed") }
+                                            Button(AppStrings.t("Pass QA", tr: "QA Geç")) {
+                                                Task { await runStep("POST", path: "campaigns/\(c.id)/qa", body: ["item_id": item.id, "status": "passed", "summary": "QA passed by owner"], label: "Marked QA passed") }
                                             }
                                             .buttonStyle(.bordered).controlSize(.small).disabled(isWorking)
                                             Button(AppStrings.t("Flag", tr: "Tutarsız")) {
