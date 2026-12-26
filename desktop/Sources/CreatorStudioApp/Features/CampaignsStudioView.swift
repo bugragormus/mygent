@@ -1,4 +1,4 @@
-import AVKit
+import AVFoundation
 import SwiftUI
 
 /// Phase 9 — Campaign Orchestrator: guided persistent brief-to-delivery pipeline
@@ -71,7 +71,7 @@ public struct CampaignsStudioView: View {
                     VStack(spacing: Spacing.xs) {
                         TextField(AppStrings.t("Campaign name", tr: "Kampanya adı"), text: $newName).textFieldStyle(.roundedBorder)
                         TextField(AppStrings.t("Brief", tr: "Kampanya özeti"), text: $newBrief).textFieldStyle(.roundedBorder)
-                        HStack {
+                        HStack(spacing: Spacing.xs) {
                             Picker("", selection: $newLanguage) {
                                 Text("TR").tag("tr")
                                 Text("EN").tag("en")
@@ -81,7 +81,19 @@ public struct CampaignsStudioView: View {
                                 Text("1:1").tag("1:1")
                                 Text("16:9").tag("16:9")
                             }.labelsHidden()
-                            Stepper("\(newScenes)", value: $newScenes, in: 1...8).labelsHidden()
+                        }
+                        HStack {
+                            Text(AppStrings.t("Scenes", tr: "Sahne sayısı"))
+                                .font(AppTypography.metadata)
+                                .foregroundStyle(theme.textSecondary)
+                            Spacer()
+                            Text("\(newScenes)")
+                                .font(AppTypography.mono)
+                                .monospacedDigit()
+                                .frame(minWidth: 18, alignment: .trailing)
+                            Stepper("", value: $newScenes, in: 1...8)
+                                .labelsHidden()
+                                .fixedSize()
                         }
                         Picker(AppStrings.t("Character", tr: "Karakter"), selection: $newCharID) {
                             Text(AppStrings.t("No character", tr: "Karakter yok")).tag(String?.none)
@@ -180,7 +192,7 @@ public struct CampaignsStudioView: View {
                                 InspectorSection(AppStrings.t("Video Preview", tr: "Video Önizleme")) {
                                     Group {
                                         if let player = cachedPlayer, cachedRenderID == rid {
-                                            VideoPlayer(player: player)
+                                            AppKitVideoPlayer(player: player)
                                         } else {
                                             ProgressView(AppStrings.t("Loading authenticated video…", tr: "Video yükleniyor…"))
                                                 .frame(maxWidth: .infinity)

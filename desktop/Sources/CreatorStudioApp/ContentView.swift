@@ -122,10 +122,7 @@ public struct ContentView: View {
                     sidebarRow(.products)
                     sidebarRow(.assets)
                 }
-                DisclosureGroup(
-                    AppStrings.t("Advanced Studios", tr: "Gelişmiş Stüdyolar"),
-                    isExpanded: $showAdvancedStudios
-                ) {
+                Section(isExpanded: $showAdvancedStudios) {
                     sidebarRow(.studio)
                     sidebarRow(.enhancement)
                     sidebarRow(.audio)
@@ -135,6 +132,8 @@ public struct ContentView: View {
                     sidebarRow(.workflows)
                     sidebarRow(.datasets)
                     sidebarRow(.models)
+                } header: {
+                    Text(AppStrings.t("Advanced Studios", tr: "Gelişmiş Stüdyolar"))
                 }
                 Section {
                     sidebarRow(.setup)
@@ -142,7 +141,7 @@ public struct ContentView: View {
                 }
             }
             .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 180, ideal: 216, max: 260)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 224, max: 270)
             .scrollContentBackground(.hidden)
             .background(theme.sidebar)
         } detail: {

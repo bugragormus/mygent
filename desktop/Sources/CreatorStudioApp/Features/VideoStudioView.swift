@@ -1,5 +1,5 @@
 import AppKit
-import AVKit
+import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -387,7 +387,7 @@ public struct VideoStudioView: View {
             if let render = renders.first(where: { $0.id == selectedRenderID }) ?? renders.first(where: { $0.videoProjectID == selectedProjectID }) {
                 Group {
                     if let player = cachedVideoPlayer, cachedVideoRenderID == render.id {
-                        VideoPlayer(player: player)
+                        AppKitVideoPlayer(player: player)
                     } else {
                         ProgressView(AppStrings.t("Loading authenticated video…", tr: "Video yükleniyor…"))
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
