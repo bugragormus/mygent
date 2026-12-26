@@ -132,6 +132,8 @@ class GenerationRequest(BaseModel):
     project_id: str | None = None
     character_id: str | None = None
     product_id: str | None = None
+    campaign_id: str | None = None
+    campaign_item_id: str | None = None
     workflow_run_id: str | None = None
     source_asset_id: str | None = None
     reference_asset_ids: list[str] = Field(default_factory=list, max_length=4)

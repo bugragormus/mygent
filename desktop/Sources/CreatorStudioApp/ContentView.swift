@@ -646,6 +646,35 @@ public struct ContentView: View {
                                                 .foregroundStyle(theme.textSecondary)
                                                 .lineLimit(1)
                                                 .truncationMode(.middle)
+                                            HStack(spacing: 4) {
+                                                Button(AppStrings.t("Primary", tr: "Ana")) {
+                                                    Task {
+                                                        guard let base = URL(string: vm.serverURL) else { return }
+                                                        var req = URLRequest(url: base.appendingPathComponent("characters/\(c.id)/approve-identity"))
+                                                        req.httpMethod = "POST"
+                                                        req.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+                                                        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                                                        req.httpBody = try? JSONSerialization.data(withJSONObject: ["asset_id": aid])
+                                                        _ = try? await URLSession.shared.data(for: req)
+                                                        await vm.refreshAll()
+                                                    }
+                                                }
+                                                .buttonStyle(.borderless)
+                                                .font(AppTypography.metadata)
+                                                Spacer()
+                                                Button(AppStrings.t("Remove", tr: "Kaldır"), role: .destructive) {
+                                                    Task {
+                                                        guard let base = URL(string: vm.serverURL) else { return }
+                                                        var req = URLRequest(url: base.appendingPathComponent("characters/\(c.id)/references/\(aid)"))
+                                                        req.httpMethod = "DELETE"
+                                                        req.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+                                                        _ = try? await URLSession.shared.data(for: req)
+                                                        await vm.refreshAll()
+                                                    }
+                                                }
+                                                .buttonStyle(.borderless)
+                                                .font(AppTypography.metadata)
+                                            }
                                         }
                                         .padding(6)
                                         .background(theme.elevated)

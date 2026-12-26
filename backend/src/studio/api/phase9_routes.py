@@ -142,8 +142,9 @@ class CampaignGenerateScenesRequest(BaseModel):
 
 class CampaignQARequest(BaseModel):
     item_id: str
-    status: Literal["passed", "uncertain", "inconsistent", "failed", "pending"]
+    status: Literal["passed", "uncertain", "inconsistent", "failed", "pending"] | None = None
     summary: str = ""
+    run_vlm: bool = False
 
 
 class CampaignNarrateRequest(BaseModel):
@@ -578,10 +579,17 @@ def register_phase9_routes(
             f"Character: {char.name + ' - ' + char.appearance if char else 'none'}\n"
             f"Return STRICT JSON with keys: scenes (list of {{scene_index, visual_prompt, caption}}), ad_copy, narration_script."
         )
+        model = repo.get_model(body.model_id)
+        if not model:
+            raise HTTPException(status_code=404, detail={"code": "MODEL_NOT_FOUND", "message": f"Planner model '{body.model_id}' not found."})
         from studio.adapters.mlx_agents import MlxLmPlanner
-        planner = MlxLmPlanner(model_id=body.model_id)
+        planner = MlxLmPlanner(
+            model=model.repo,
+            revision=model.revision,
+            acquire_slot=scheduler.acquire_heavy_slot,
+        )
         try:
-            raw_text = planner._run_raw(prompt)  # real MLX inference
+            raw_text = planner.generate_text(prompt, max_tokens=600, temp=0.2)
             cleaned = strip_qwen_think(raw_text)
         except Exception as exc:
             # Explicit failure — never fabricate a fake LLM plan silently
@@ -632,17 +640,21 @@ def register_phase9_routes(
         c = repo.campaigns.get_campaign(campaign_id)
         if not c:
             raise HTTPException(status_code=404, detail="Campaign not found")
+        # Always consume the IMMUTABLE reference snapshot (capture once if absent)
+        snap = c.get("reference_snapshot") or {}
+        if not snap.get("captured_at"):
+            snap = _capture_reference_snapshot(repo, c)
         refs: list[str] = []
-        if c["product_id"]:
-            prod = repo.products.get_product(c["product_id"])
-            if prod:
-                refs.extend(prod["locked_reference_ids"] or prod["reference_asset_ids"])
-        if c["character_id"]:
-            char = repo.get_character(c["character_id"])
-            if char:
-                for rid in char.reference_asset_ids:
-                    if rid not in refs:
-                        refs.append(rid)
+        if snap.get("product") and snap["product"].get("references"):
+            for r in snap["product"]["references"]:
+                rid = r.get("asset_id")
+                if rid and rid not in refs:
+                    refs.append(rid)
+        if snap.get("character") and snap["character"].get("references"):
+            for r in snap["character"]["references"]:
+                rid = r.get("asset_id")
+                if rid and rid not in refs:
+                    refs.append(rid)
         refs = refs[:4]
         if refs:
             model = repo.get_model(body.model_id)
@@ -655,9 +667,22 @@ def register_phase9_routes(
             {"scene_index": i, "visual_prompt": f"{c['brief']}, scene {i + 1}"}
             for i in range(c["scene_count"])
         ]
+        # Replace scene items and link each job via workflow_run_id so runner attaches completed asset_id
+        repo.campaigns.clear_items_of_kind(campaign_id, "image")
+        _invalidate_downstream(repo, campaign_id, "scene_regeneration")
         jobs: list[dict[str, Any]] = []
+        created_items: list[dict[str, Any]] = []
         for idx, sc in enumerate(scenes):
             prompt = str(sc.get("visual_prompt") or c["brief"])
+            item = repo.campaigns.add_item(
+                campaign_id,
+                kind="image",
+                scene_index=idx,
+                asset_id=None,
+                prompt=prompt,
+                qa_status="pending",
+            )
+            created_items.append(item)
             req = GenerationRequest(
                 model_id=body.model_id,
                 prompt=prompt,
@@ -668,6 +693,8 @@ def register_phase9_routes(
                 project_id=c["project_id"],
                 character_id=c["character_id"],
                 product_id=c["product_id"],
+                campaign_id=campaign_id,
+                campaign_item_id=item["id"],
                 reference_asset_ids=refs,
             )
             try:
@@ -675,26 +702,29 @@ def register_phase9_routes(
             except AdmissionError as exc:
                 raise HTTPException(status_code=400, detail={"code": exc.code, "message": exc.message}) from exc
             jobs.append(job.model_dump(mode="json"))
-        snap = c.get("reference_snapshot") or {}
-        if not snap.get("captured_at"):
-            snap = _capture_reference_snapshot(repo, c)
-        _invalidate_downstream(repo, campaign_id, "scene_regeneration")
         repo.campaigns.update_campaign(
             campaign_id,
             {"current_stage": "images", "status": "running", "cancel_requested": 0, "reference_snapshot": snap},
         )
-        return {"campaign_id": campaign_id, "reference_asset_ids": refs, "reference_snapshot": snap, "jobs": jobs}
+        return {"campaign_id": campaign_id, "reference_asset_ids": refs, "reference_snapshot": snap, "items": created_items, "jobs": jobs}
 
     @app.post("/campaigns/{campaign_id}/cancel", dependencies=[Depends(require_auth)])
     def cancel_campaign(campaign_id: str) -> dict[str, Any]:
         c = repo.campaigns.get_campaign(campaign_id)
         if not c:
             raise HTTPException(status_code=404, detail="Campaign not found")
+        cancelled_jobs: list[str] = []
+        for job in repo.list_jobs(limit=200):
+            if (job.request or {}).get("campaign_id") == campaign_id:
+                if job.status.value in ("queued", "running"):
+                    scheduler.cancel_job(job.id)
+                    cancelled_jobs.append(job.id)
         updated = repo.campaigns.update_campaign(
             campaign_id,
             {"status": "cancelled", "cancel_requested": 1},
         )
         assert updated is not None
+        updated["cancelled_job_ids"] = cancelled_jobs
         return updated
 
     @app.post("/campaigns/{campaign_id}/resume", dependencies=[Depends(require_auth)])
@@ -722,11 +752,13 @@ def register_phase9_routes(
         items = c["items"]
         images = [i for i in items if i["kind"] in ("image", "enhanced_image") and i["asset_id"]]
         needs_human = [i for i in items if i["qa_status"] in ("uncertain", "inconsistent")]
-        if not c["storyboard"]:
+        if needs_human:
+            next_stage, next_status = "qa_review", "awaiting_human_review"
+        elif not c["storyboard"] and len(images) < c["scene_count"]:
             next_stage, next_status = "storyboard", "planned"
         elif len(images) < c["scene_count"]:
             next_stage, next_status = "images", "running"
-        elif needs_human:
+        elif any(i["qa_status"] != "passed" for i in images):
             next_stage, next_status = "qa_review", "awaiting_human_review"
         elif not c["audio_asset_id"]:
             next_stage, next_status = "narration", "running"
@@ -748,14 +780,195 @@ def register_phase9_routes(
         c = repo.campaigns.get_campaign(campaign_id)
         if not c:
             raise HTTPException(status_code=404, detail="Campaign not found")
+        target = next((i for i in c["items"] if i["id"] == body.item_id), None)
+        if not target:
+            raise HTTPException(status_code=404, detail="Campaign item not found")
+        new_status = body.status
+        new_summary = body.summary
+        if body.run_vlm:
+            if not target.get("asset_id"):
+                raise HTTPException(status_code=400, detail={"code": "ASSET_MISSING", "message": "Scene item has no generated asset yet."})
+            asset = repo.get_asset(target["asset_id"])
+            if not asset:
+                raise HTTPException(status_code=404, detail="Scene asset not found")
+            # Gather immutable reference snapshot images for true reference-based VLM QA
+            ref_paths: list[Path] = []
+            snap = c.get("reference_snapshot") or {}
+            for section in ("product", "character"):
+                info = snap.get(section) or {}
+                for r in info.get("references") or []:
+                    ra = repo.get_asset(r.get("asset_id") or "")
+                    if ra:
+                        rp = safe_resolve(cfg.assets_dir, ra.relative_path)
+                        if rp.exists():
+                            ref_paths.append(rp)
+            from studio.adapters.mlx_agents import MlxVlmReviewer
+            from studio.domain.models import ShotSpec
+            reviewer = MlxVlmReviewer(acquire_slot=scheduler.acquire_heavy_slot)
+            shot = ShotSpec(title=f"Scene {target['scene_index']+1}", composition="campaign scene", lighting="studio", prompt=target["prompt"])
+            try:
+                rev = reviewer.evaluate(
+                    c["brief"],
+                    shot,
+                    asset,
+                    character=repo.get_character(c["character_id"]) if c.get("character_id") else None,
+                    reference_image_paths=ref_paths or None,
+                )
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail={"code": "VLM_UNAVAILABLE", "message": f"VLM QA failed: {exc}"}) from exc
+            if rev.verdict.value == "pass":
+                new_status = "passed"
+            elif rev.verdict.value == "retry":
+                new_status = "inconsistent"
+            else:
+                new_status = "uncertain"
+            new_summary = "; ".join(rev.issues) if rev.issues else ("; ".join(rev.evidence) or rev.verdict.value)
+        if new_status is None:
+            raise HTTPException(status_code=400, detail={"code": "STATUS_REQUIRED", "message": "Provide status or set run_vlm=true."})
         updated = repo.campaigns.update_item(
             body.item_id,
-            {"qa_status": body.status, "qa_summary": body.summary},
+            {"qa_status": new_status, "qa_summary": new_summary},
         )
-        if not updated:
-            raise HTTPException(status_code=404, detail="Campaign item not found")
-        if body.status in ("inconsistent", "uncertain", "failed"):
-            _invalidate_downstream(repo, campaign_id, f"qa_{body.status}")
+        assert updated is not None
+        if new_status in ("inconsistent", "uncertain", "failed", "pending"):
+            _invalidate_downstream(repo, campaign_id, f"qa_{new_status}")
+        return updated
+
+    @app.post("/campaigns/{campaign_id}/narrate", dependencies=[Depends(require_auth)], status_code=201)
+    def narrate_campaign(campaign_id: str, body: CampaignNarrateRequest) -> dict[str, Any]:
+        c = repo.campaigns.get_campaign(campaign_id)
+        if not c:
+            raise HTTPException(status_code=404, detail="Campaign not found")
+        script = (body.script or c.get("narration_script") or c.get("ad_copy") or "").strip()
+        if not script:
+            raise HTTPException(status_code=400, detail={"code": "SCRIPT_EMPTY", "message": "Narration script is empty. Plan storyboard or enter a script first."})
+        lang = c["language"]
+        model_id = body.model_id or ("chatterbox-mtl-v3" if lang == "tr" else "kokoro-82m-bf16")
+        from studio.audio.service import AudioExecutionService
+        svc = AudioExecutionService(repo, scheduler)
+        try:
+            audio_asset = svc.synthesize_tts(
+                text=script,
+                output_dir=cfg.assets_dir / "audio",
+                assets_root=cfg.assets_dir,
+                model_id=model_id,
+                language=lang,
+                voice_profile_id=body.voice_profile_id or c.get("voice_profile_id"),
+                character_id=c.get("character_id"),
+                project_id=c.get("project_id"),
+                normalize=True,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail={"code": "NARRATION_FAILED", "message": str(exc)}) from exc
+        _invalidate_downstream(repo, campaign_id, "narration_updated")
+        updated = repo.campaigns.update_campaign(
+            campaign_id,
+            {
+                "narration_script": script,
+                "audio_asset_id": audio_asset["id"],
+                "current_stage": "narration",
+                "status": "planned",
+            },
+        )
+        assert updated is not None
+        return updated
+
+    @app.post("/campaigns/{campaign_id}/assemble-video", dependencies=[Depends(require_auth)], status_code=201)
+    def assemble_campaign_video(campaign_id: str, body: CampaignAssembleRequest) -> dict[str, Any]:
+        c = repo.campaigns.get_campaign(campaign_id)
+        if not c:
+            raise HTTPException(status_code=404, detail="Campaign not found")
+        images = [
+            i for i in c["items"]
+            if i["kind"] in ("image", "enhanced_image") and i.get("asset_id")
+        ]
+        if len(images) < c["scene_count"]:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "SCENES_INCOMPLETE", "message": f"Need {c['scene_count']} generated scenes, found {len(images)}."},
+            )
+        scenes_payload: list[dict[str, Any]] = []
+        subtitles_payload: list[dict[str, Any]] = []
+        motions = ("zoom_in", "pan_right", "zoom_out")
+        t_cursor = 0.0
+        commercial_ok = True
+        for idx, it in enumerate(sorted(images, key=lambda x: x["scene_index"])):
+            a = repo.get_asset(it["asset_id"])
+            if not a:
+                raise HTTPException(status_code=404, detail=f"Asset {it['asset_id']} missing.")
+            img_path = safe_resolve(cfg.assets_dir, a.relative_path)
+            if not img_path.exists():
+                raise HTTPException(status_code=404, detail=f"Image file missing on disk for {a.id}.")
+            if a.commercial_status != CommercialStatus.ALLOWED:
+                commercial_ok = False
+            scenes_payload.append({
+                "image_path": str(img_path),
+                "duration_s": body.scene_duration_s,
+                "motion": motions[idx % len(motions)],
+            })
+            cap = (c["storyboard"][idx].get("caption") if idx < len(c["storyboard"]) else None) or c["name"]
+            subtitles_payload.append({"start_s": t_cursor, "end_s": t_cursor + body.scene_duration_s - 0.1, "text": str(cap)})
+            t_cursor += body.scene_duration_s
+        vo_path: Path | None = None
+        if c.get("audio_asset_id"):
+            ar = repo.audio.get_audio_asset(c["audio_asset_id"])
+            if ar:
+                candidate = safe_resolve(cfg.assets_dir, ar["relative_path"])
+                if candidate.exists():
+                    vo_path = candidate
+                    if ar.get("commercial_status") != "allowed":
+                        commercial_ok = False
+        out_dir = cfg.assets_dir / "videos"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_rel = f"videos/campaign_{campaign_id[:8]}_{int(datetime.now(timezone.utc).timestamp())}.mp4"
+        out_path = cfg.assets_dir / out_rel
+        from studio.video.assembler import assemble_video_project
+        t0 = datetime.now(timezone.utc)
+        meta = assemble_video_project(
+            scenes=scenes_payload,
+            out_path=out_path,
+            aspect=c["aspect"],
+            quality=body.quality,
+            voiceover_path=vo_path,
+            subtitles=subtitles_payload,
+        )
+        render_s = (datetime.now(timezone.utc) - t0).total_seconds()
+        vp = repo.video.create_project({
+            "name": f"{c['name']} Video",
+            "project_id": c.get("project_id"),
+            "character_id": c.get("character_id"),
+            "aspect": c["aspect"],
+            "quality": body.quality,
+            "scenes": scenes_payload,
+            "voiceover_asset_id": c.get("audio_asset_id"),
+            "subtitles": subtitles_payload,
+            "commercial_allowed": commercial_ok,
+        })
+        vr = repo.video.record_render({
+            "video_project_id": vp["id"],
+            "relative_path": out_rel,
+            "sha256": meta["sha256"],
+            "byte_size": meta["byte_size"],
+            "width": meta["width"],
+            "height": meta["height"],
+            "duration_s": meta["duration_s"],
+            "fps": meta["fps"],
+            "video_codec": meta["video_codec"],
+            "audio_codec": meta.get("audio_codec"),
+            "render_s": round(render_s, 3),
+            "commercial_allowed": commercial_ok,
+        })
+        updated = repo.campaigns.update_campaign(
+            campaign_id,
+            {
+                "video_project_id": vp["id"],
+                "video_render_id": vr["id"],
+                "subtitles": subtitles_payload,
+                "current_stage": "approval",
+                "status": "awaiting_approval",
+            },
+        )
+        assert updated is not None
         return updated
 
     @app.post("/campaigns/{campaign_id}/approve", dependencies=[Depends(require_auth)])
@@ -765,23 +978,34 @@ def register_phase9_routes(
             raise HTTPException(status_code=404, detail="Campaign not found")
         items = c["items"]
         images = [i for i in items if i["kind"] in ("image", "enhanced_image") and i["asset_id"]]
-        inconsistent = [i for i in items if i["qa_status"] == "inconsistent"]
-        uncertain = [i for i in items if i["qa_status"] == "uncertain"]
+        not_passed = [i for i in items if i["kind"] in ("image", "enhanced_image") and i["qa_status"] != "passed"]
         missing: list[str] = []
         if len(images) < c["scene_count"]:
             missing.append(f"images ({len(images)}/{c['scene_count']})")
+        for it in images:
+            a = repo.get_asset(it["asset_id"])
+            if not a or not safe_resolve(cfg.assets_dir, a.relative_path).exists():
+                missing.append(f"image file {it['asset_id'][:8]}")
         if not c["audio_asset_id"]:
             missing.append("audio narration")
+        else:
+            ar = repo.audio.get_audio_asset(c["audio_asset_id"])
+            if not ar or not safe_resolve(cfg.assets_dir, ar["relative_path"]).exists():
+                missing.append("audio narration file")
         if not c["video_render_id"]:
             missing.append("video render")
-        if body.approved and (missing or inconsistent or uncertain):
+        else:
+            vr = repo.video.get_render(c["video_render_id"])
+            if not vr or not safe_resolve(cfg.assets_dir, vr["relative_path"]).exists():
+                missing.append("video render file")
+        if body.approved and (missing or not_passed):
             raise HTTPException(
                 status_code=400,
                 detail={
                     "code": "INCOMPLETE_OR_INCONSISTENT_CAMPAIGN",
                     "message": (
                         f"Cannot approve campaign. Missing: {', '.join(missing) or 'none'}. "
-                        f"Inconsistent: {len(inconsistent)}. Uncertain (needs human review): {len(uncertain)}."
+                        f"Items not QA-passed (pending/uncertain/inconsistent/failed): {len(not_passed)}."
                     ),
                 },
             )

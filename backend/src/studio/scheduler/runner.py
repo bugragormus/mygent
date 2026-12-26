@@ -372,6 +372,29 @@ class Scheduler:
                 progress=1.0,
                 asset_id=asset.id,
             )
+            # Connect completed generation jobs back to campaign_items automatically
+            camp_id = (job.request or {}).get("campaign_id")
+            item_id = (job.request or {}).get("campaign_item_id")
+            if camp_id and item_id:
+                self.repo.campaigns.update_item(
+                    item_id,
+                    {
+                        "asset_id": asset.id,
+                        "commercial_allowed": asset.commercial_status == CommercialStatus.ALLOWED,
+                        "qa_status": "pending",
+                    },
+                )
+                camp = self.repo.campaigns.get_campaign(camp_id)
+                if camp:
+                    imgs = [
+                        i for i in camp["items"]
+                        if i["kind"] in ("image", "enhanced_image") and i["asset_id"]
+                    ]
+                    if len(imgs) >= camp["scene_count"]:
+                        self.repo.campaigns.update_campaign(
+                            camp_id,
+                            {"current_stage": "qa_review", "status": "awaiting_human_review"},
+                        )
             self.events.publish("asset_created", asset.model_dump(mode="json"))
             if done:
                 self.events.publish("job_updated", done.model_dump(mode="json"))

@@ -124,7 +124,15 @@ public struct CampaignsStudioView: View {
                                         Task { await runStep("POST", path: "campaigns/\(c.id)/generate-scenes", label: "Scene jobs queued") }
                                     }
                                     .buttonStyle(.bordered).disabled(isWorking)
-                                    Button(AppStrings.t("3. Approve Campaign", tr: "3. Kampanyayı Onayla")) {
+                                    Button(AppStrings.t("3. Narrate", tr: "3. Seslendir")) {
+                                        Task { await runStep("POST", path: "campaigns/\(c.id)/narrate", body: [:], label: "Narration generated") }
+                                    }
+                                    .buttonStyle(.bordered).disabled(isWorking)
+                                    Button(AppStrings.t("4. Assemble Video", tr: "4. Video Oluştur")) {
+                                        Task { await runStep("POST", path: "campaigns/\(c.id)/assemble-video", body: ["scene_duration_s": 3.0, "quality": "720p"], label: "Video assembled") }
+                                    }
+                                    .buttonStyle(.bordered).disabled(isWorking)
+                                    Button(AppStrings.t("5. Approve", tr: "5. Onayla")) {
                                         Task { await runStep("POST", path: "campaigns/\(c.id)/approve", body: ["approved": true], label: "Campaign approved") }
                                     }
                                     .buttonStyle(.borderedProminent).tint(theme.accent).disabled(isWorking)
@@ -167,10 +175,25 @@ public struct CampaignsStudioView: View {
                                         .font(AppTypography.secondary).foregroundStyle(theme.textMuted)
                                 } else {
                                     ForEach(c.items) { item in
-                                        HStack {
+                                        HStack(spacing: Spacing.xs) {
                                             Text("#\(item.sceneIndex + 1) · \(item.kind)").font(AppTypography.mono)
+                                            if let aid = item.assetID {
+                                                Text(String(aid.prefix(8))).font(AppTypography.mono).foregroundStyle(theme.textMuted)
+                                            }
                                             Spacer()
-                                            StatusBadge(item.qaStatus.uppercased(), tone: item.qaStatus == "passed" ? .success : (item.qaStatus == "inconsistent" ? .error : .neutral))
+                                            StatusBadge(item.qaStatus.uppercased(), tone: item.qaStatus == "passed" ? .success : (item.qaStatus == "inconsistent" ? .error : (item.qaStatus == "uncertain" ? .warning : .neutral)))
+                                            Button(AppStrings.t("VLM QA", tr: "VLM QA")) {
+                                                Task { await runStep("POST", path: "campaigns/\(c.id)/qa", body: ["item_id": item.id, "run_vlm": true], label: "VLM QA completed") }
+                                            }
+                                            .buttonStyle(.bordered).controlSize(.small).disabled(isWorking || item.assetID == nil)
+                                            Button(AppStrings.t("Pass", tr: "Onayla")) {
+                                                Task { await runStep("POST", path: "campaigns/\(c.id)/qa", body: ["item_id": item.id, "status": "passed", "summary": "Owner approved"], label: "Marked passed") }
+                                            }
+                                            .buttonStyle(.bordered).controlSize(.small).disabled(isWorking)
+                                            Button(AppStrings.t("Flag", tr: "Tutarsız")) {
+                                                Task { await runStep("POST", path: "campaigns/\(c.id)/qa", body: ["item_id": item.id, "status": "inconsistent", "summary": "Owner flagged inconsistent"], label: "Marked inconsistent") }
+                                            }
+                                            .buttonStyle(.bordered).controlSize(.small).disabled(isWorking)
                                         }
                                     }
                                 }

@@ -120,6 +120,45 @@ class MlxLmPlanner:
             return found
         raise FileNotFoundError("mlx_lm.generate not found")
 
+    def generate_text(
+        self,
+        prompt: str,
+        *,
+        max_tokens: int = 600,
+        temp: float = 0.2,
+        cancel_event: threading.Event | None = None,
+    ) -> str:
+        """Run mlx_lm.generate with a raw prompt inside the global resource scheduler slot."""
+        model_ref = _resolve_pinned_model(self.model, self.revision)
+        cmd = [
+            self._resolve_bin(),
+            "--model",
+            model_ref,
+            "--chat-template-config",
+            '{"enable_thinking": false}',
+            "--max-tokens",
+            str(max_tokens),
+            "--temp",
+            f"{temp:.2f}",
+            "--prompt",
+            prompt,
+        ]
+        if self._acquire_slot is not None:
+            with self._acquire_slot(cancel_event):  # type: ignore[attr-defined]
+                stdout, _ = run_cancellable_cli(
+                    cmd, timeout_s=self.timeout_s, cancel_event=cancel_event
+                )
+        else:
+            stdout, _ = run_cancellable_cli(
+                cmd, timeout_s=self.timeout_s, cancel_event=cancel_event
+            )
+        cleaned = stdout
+        if "==========" in cleaned:
+            parts = cleaned.split("==========")
+            if len(parts) >= 2:
+                cleaned = parts[1]
+        return cleaned.strip()
+
     def plan(
         self,
         brief: str,

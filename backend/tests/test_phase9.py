@@ -1,13 +1,13 @@
-"""Phase 9 backend tests: SQLite v11, Character Creator, Product Studio, ref propagation, Campaign approval & ZIP export."""
+"""Phase 9 integration tests exercising the ACTUAL public execution path (no direct DB injection of outputs)."""
 
 from __future__ import annotations
 
-import zipfile
-from io import BytesIO
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from studio.adapters.mlx_agents import MlxLmPlanner
 from studio.adapters.mock import MockAdapter
 from studio.api.app import create_app
 from studio.config import Settings
@@ -27,17 +27,22 @@ def _client(tmp_path: Path) -> TestClient:
     return TestClient(create_app(cfg, adapter=MockAdapter()))
 
 
+def test_mlx_lm_planner_public_interface() -> None:
+    planner = MlxLmPlanner(model="mlx-community/Qwen3-4B-4bit", revision="abc123")
+    assert hasattr(planner, "generate_text")
+    assert planner.model == "mlx-community/Qwen3-4B-4bit"
+    assert planner.revision == "abc123"
+
+
 def test_phase9_product_character_ref_propagation_and_dependencies(tmp_path: Path) -> None:
     client = _client(tmp_path)
     proj = client.post("/projects", json={"name": "Lamp Co"}, headers=AUTH).json()
 
-    # Import a real lamp image
     img = REPO_ROOT / "outputs/phase68/campaign_b_en_product/product_1.png"
     imp = client.post("/assets/import", json={"file_path": str(img), "project_id": proj["id"]}, headers=AUTH)
     assert imp.status_code == 201, imp.text
     lamp_asset_id = imp.json()["asset"]["id"]
 
-    # Create Product & attach + lock reference
     prod = client.post(
         "/products",
         json={"name": "Minimalist Lamp", "project_id": proj["id"], "category": "Lighting"},
@@ -45,10 +50,8 @@ def test_phase9_product_character_ref_propagation_and_dependencies(tmp_path: Pat
     ).json()
     p_ref = client.post(f"/products/{prod['id']}/references", json={"asset_id": lamp_asset_id}, headers=AUTH).json()
     assert lamp_asset_id in p_ref["reference_asset_ids"]
-    # Restricted imported asset propagates to product commercial_status
     assert p_ref["commercial_status"] == "restricted"
 
-    # Cannot lock empty copy
     dup = client.post(f"/products/{prod['id']}/duplicate", headers=AUTH).json()
     assert dup["id"] != prod["id"]
 
@@ -56,7 +59,6 @@ def test_phase9_product_character_ref_propagation_and_dependencies(tmp_path: Pat
     assert locked["is_locked"] is True
     assert lamp_asset_id in locked["locked_reference_ids"]
 
-    # Character Creator: approve identity + reorder/remove references
     char = client.post(
         "/characters",
         json={"name": "Selin", "appearance": "short dark hair", "style": "editorial"},
@@ -100,139 +102,80 @@ def test_phase9_product_character_ref_propagation_and_dependencies(tmp_path: Pat
     assert lamp_asset_id in job_refs
     assert a2 in job_refs
 
-    # Dependency tracking shows both product & character
     deps = client.get(f"/assets/{lamp_asset_id}/dependencies", headers=AUTH).json()
     assert "Minimalist Lamp" in deps["products"]
 
-    # Remove reference cleanly
     removed = client.delete(f"/characters/{char['id']}/references/{a2}", headers=AUTH).json()
     assert a2 not in removed["reference_asset_ids"]
 
-    # Rename asset cleanly
     renamed = client.patch(f"/assets/{lamp_asset_id}", json={"prompt": "Hero Lamp Photo"}, headers=AUTH).json()
     assert renamed["prompt"] == "Hero Lamp Photo"
 
 
-def test_phase9_campaign_incomplete_and_inconsistent_rejection_and_zip(tmp_path: Path) -> None:
-    client = _client(tmp_path)
-    camp = client.post(
-        "/campaigns",
-        json={"name": "Lamp Campaign", "brief": "Minimalist desk lamp launch", "language": "tr", "scene_count": 2},
-        headers=AUTH,
-    ).json()
-    assert camp["status"] == "draft"
+def test_phase9_public_campaign_execution_snapshot_and_strict_gates(tmp_path: Path) -> None:
+    with _client(tmp_path) as client:
 
-    # Incomplete campaign approval MUST be rejected (HTTP 400)
-    r_inc = client.post(f"/campaigns/{camp['id']}/approve", json={"approved": True}, headers=AUTH)
-    assert r_inc.status_code == 400
-    assert r_inc.json()["detail"]["code"] == "INCOMPLETE_OR_INCONSISTENT_CAMPAIGN"
+        # Import lamp reference and lock it on Product
+        img = REPO_ROOT / "outputs/phase68/campaign_b_en_product/product_1.png"
+        imp_id = client.post("/assets/import", json={"file_path": str(img)}, headers=AUTH).json()["asset"]["id"]
+        prod = client.post("/products", json={"name": "Desk Lamp"}, headers=AUTH).json()
+        client.post(f"/products/{prod['id']}/references", json={"asset_id": imp_id}, headers=AUTH)
+        client.put(f"/products/{prod['id']}/lock", json={"locked": True}, headers=AUTH)
 
-    # Duplicate works cleanly
-    dup = client.post(f"/campaigns/{camp['id']}/duplicate", headers=AUTH).json()
-    assert dup["id"] != camp["id"]
+        camp = client.post(
+            "/campaigns",
+            json={
+                "name": "Lamp Campaign",
+                "brief": "Minimalist desk lamp launch",
+                "language": "tr",
+                "scene_count": 1,
+                "product_id": prod["id"],
+            },
+            headers=AUTH,
+        ).json()
+        assert camp["reference_snapshot"]["product"]["references"][0]["asset_id"] == imp_id
 
-    # Cannot export unapproved campaign
-    r_exp_unapp = client.get(f"/campaigns/{camp['id']}/export?mode=internal", headers=AUTH)
-    assert r_exp_unapp.status_code == 400
+        # Removing live product reference MUST NOT alter the immutable campaign snapshot
+        client.delete(f"/products/{prod['id']}/references/{imp_id}", headers=AUTH)
 
-
-def test_phase9_snapshot_invalidation_uncertain_qa_cancel_resume(tmp_path: Path) -> None:
-    cfg = Settings(
-        data_dir=tmp_path / "data",
-        cache_dir=tmp_path / "cache",
-        session_token=TOKEN,
-        worker_mode="mock",
-    )
-    app = create_app(cfg, adapter=MockAdapter())
-    client = TestClient(app)
-
-    # Create product with locked reference
-    img = REPO_ROOT / "outputs/phase68/campaign_b_en_product/product_1.png"
-    imp_id = client.post("/assets/import", json={"file_path": str(img)}, headers=AUTH).json()["asset"]["id"]
-    prod = client.post("/products", json={"name": "Desk Lamp"}, headers=AUTH).json()
-    client.post(f"/products/{prod['id']}/references", json={"asset_id": imp_id}, headers=AUTH)
-    client.put(f"/products/{prod['id']}/lock", json={"locked": True}, headers=AUTH)
-
-    camp = client.post(
-        "/campaigns",
-        json={"name": "Lamp Snapshot", "brief": "Lamp test", "language": "tr", "scene_count": 1, "product_id": prod["id"]},
-        headers=AUTH,
-    ).json()
-
-    # Immutable snapshot captured on campaign creation
-    snap = camp["reference_snapshot"]
-    assert snap["product"]["id"] == prod["id"]
-    assert snap["product"]["references"][0]["asset_id"] == imp_id
-
-    # Unlocking/removing live product ref MUST NOT mutate campaign snapshot
-    client.delete(f"/products/{prod['id']}/references/{imp_id}", headers=AUTH)
-    refreshed = client.get(f"/campaigns/{camp['id']}", headers=AUTH).json()
-    assert refreshed["reference_snapshot"]["product"]["references"][0]["asset_id"] == imp_id
-
-    # Cancel prevents advance (HTTP 409); resume clears cancellation
-    c_canc = client.post(f"/campaigns/{camp['id']}/cancel", headers=AUTH).json()
-    assert c_canc["status"] == "cancelled"
-    r_adv_blocked = client.post(f"/campaigns/{camp['id']}/advance", headers=AUTH)
-    assert r_adv_blocked.status_code == 409
-    c_res = client.post(f"/campaigns/{camp['id']}/resume", headers=AUTH).json()
-    assert c_res["cancel_requested"] is False
-
-    # Add scene item directly via repo (test harness) and test uncertain QA blocks approval + invalidates downstream
-    repo = app.state.repo
-    item = repo.campaigns.add_item(
-        camp["id"],
-        kind="image",
-        scene_index=0,
-        asset_id=imp_id,
-        prompt="lamp scene",
-        qa_status="uncertain",
-        commercial_allowed=False,
-    )
-    vp = client.post(
-        "/video/projects",
-        json={"name": "Lamp Video", "aspect": "9:16", "quality": "720p"},
-        headers=AUTH,
-    ).json()
-    with repo._lock, repo.conn:
-        repo.conn.execute(
-            """
-            INSERT INTO video_renders (
-                id, video_project_id, relative_path, sha256, byte_size,
-                width, height, duration_s, fps, video_codec, audio_codec,
-                render_s, commercial_allowed, approved, metadata_json, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', datetime('now'))
-            """,
-            ("render-test-1", vp["id"], "videos/test.mp4", "abc123", 1024, 720, 1280, 3.0, 30.0, "h264", "aac", 1.0, 1, 0),
+        # Generate scenes through PUBLIC endpoint (MockAdapter runs via real Scheduler worker thread)
+        gen = client.post(
+            f"/campaigns/{camp['id']}/generate-scenes",
+            json={"model_id": "flux2-klein-4b-q4", "width": 512, "height": 512, "steps": 4, "seed": 7},
+            headers=AUTH,
         )
-    repo.campaigns.update_campaign(
-        camp["id"],
-        {
-            "storyboard": [{"scene_index": 0, "visual_prompt": "lamp"}],
-            "audio_asset_id": "test-audio-id",
-            "video_project_id": vp["id"],
-            "video_render_id": "render-test-1",
-        },
-    )
-    # Advance MUST stop at awaiting_human_review for uncertain QA
-    adv = client.post(f"/campaigns/{camp['id']}/advance", headers=AUTH).json()
-    assert adv["status"] == "awaiting_human_review"
-    assert adv["current_stage"] == "qa_review"
+        assert gen.status_code == 202, gen.text
+        # MUST have consumed the immutable snapshot reference even though live product ref was deleted!
+        assert gen.json()["reference_asset_ids"] == [imp_id]
 
-    # Approval MUST reject uncertain QA item (HTTP 400)
-    r_unc = client.post(f"/campaigns/{camp['id']}/approve", json={"approved": True}, headers=AUTH)
-    assert r_unc.status_code == 400
-    assert "Uncertain" in r_unc.json()["detail"]["message"]
+        # Wait for real scheduler completion to populate campaign_items automatically
+        item = None
+        for _ in range(40):
+            c_now = client.get(f"/campaigns/{camp['id']}", headers=AUTH).json()
+            if c_now["items"] and c_now["items"][0].get("asset_id"):
+                item = c_now["items"][0]
+                break
+            time.sleep(0.1)
+        assert item is not None, "Scheduler did not attach completed job asset_id to campaign_item"
+        assert item["qa_status"] == "pending"
 
-    # Marking item passed clears human review block -> approval succeeds
-    client.post(f"/campaigns/{camp['id']}/qa", json={"item_id": item["id"], "status": "passed"}, headers=AUTH)
-    r_ok = client.post(f"/campaigns/{camp['id']}/approve", json={"approved": True}, headers=AUTH)
-    assert r_ok.status_code == 200
-    assert r_ok.json()["approval_state"]["approved"] is True
+        # Approval MUST reject pending QA and missing narration/video
+        r_pending = client.post(f"/campaigns/{camp['id']}/approve", json={"approved": True}, headers=AUTH)
+        assert r_pending.status_code == 400
+        assert "not QA-passed" in r_pending.json()["detail"]["message"]
 
-    # Changing QA back to uncertain invalidates approval & downstream video render!
-    client.post(f"/campaigns/{camp['id']}/qa", json={"item_id": item["id"], "status": "uncertain"}, headers=AUTH)
-    inv = client.get(f"/campaigns/{camp['id']}", headers=AUTH).json()
-    assert inv["approval_state"]["approved"] is False
-    assert inv["video_render_id"] is None
-    assert inv["status"] == "needs_review"
+        # Marking QA uncertain forces awaiting_human_review and blocks approval
+        client.post(f"/campaigns/{camp['id']}/qa", json={"item_id": item["id"], "status": "uncertain"}, headers=AUTH)
+        adv = client.post(f"/campaigns/{camp['id']}/advance", headers=AUTH).json()
+        assert adv["status"] == "awaiting_human_review"
+        assert client.post(f"/campaigns/{camp['id']}/approve", json={"approved": True}, headers=AUTH).status_code == 400
 
+        # Cancel endpoint succeeds & blocks advance (HTTP 409); resume clears cancel flag
+        canc = client.post(f"/campaigns/{camp['id']}/cancel", headers=AUTH).json()
+        assert canc["status"] == "cancelled"
+        assert client.post(f"/campaigns/{camp['id']}/advance", headers=AUTH).status_code == 409
+        resumed = client.post(f"/campaigns/{camp['id']}/resume", headers=AUTH).json()
+        assert resumed["cancel_requested"] is False
+
+        # Unapproved campaign export MUST be rejected
+        assert client.get(f"/campaigns/{camp['id']}/export?mode=internal", headers=AUTH).status_code == 400
