@@ -93,6 +93,7 @@ public struct ContentView: View {
     @State private var showAssetRefPicker: Bool = false
     @State private var isRefDropTargeted: Bool = false
     @State private var isAssetDropTargeted: Bool = false
+    @State private var showAdvancedStudios: Bool = false
     @State private var editCharName: String = ""
     @State private var editCharAppearance: String = ""
     @State private var editCharStyle: String = ""
@@ -121,7 +122,10 @@ public struct ContentView: View {
                     sidebarRow(.products)
                     sidebarRow(.assets)
                 }
-                Section(AppStrings.t("Advanced Studios", tr: "Gelişmiş Stüdyolar")) {
+                DisclosureGroup(
+                    AppStrings.t("Advanced Studios", tr: "Gelişmiş Stüdyolar"),
+                    isExpanded: $showAdvancedStudios
+                ) {
                     sidebarRow(.studio)
                     sidebarRow(.enhancement)
                     sidebarRow(.audio)

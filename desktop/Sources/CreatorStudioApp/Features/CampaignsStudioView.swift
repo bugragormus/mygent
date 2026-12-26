@@ -130,11 +130,24 @@ public struct CampaignsStudioView: View {
                                     .buttonStyle(.borderedProminent).tint(theme.accent).disabled(isWorking)
                                 }
                                 HStack(spacing: Spacing.sm) {
-                                    Button(AppStrings.t("Export Internal ZIP", tr: "Dahili ZIP İndir")) {
+                                    Button(AppStrings.t("Auto-Advance", tr: "Sonraki Aşama")) {
+                                        Task { await runStep("POST", path: "campaigns/\(c.id)/advance", label: "Advanced campaign stage") }
+                                    }
+                                    .buttonStyle(.bordered).disabled(isWorking)
+                                    Button(AppStrings.t("Cancel", tr: "Durdur"), role: .destructive) {
+                                        Task { await runStep("POST", path: "campaigns/\(c.id)/cancel", label: "Campaign cancelled") }
+                                    }
+                                    .buttonStyle(.bordered).disabled(isWorking || c.status == "cancelled")
+                                    Button(AppStrings.t("Resume", tr: "Devam Et")) {
+                                        Task { await runStep("POST", path: "campaigns/\(c.id)/resume", label: "Campaign resumed") }
+                                    }
+                                    .buttonStyle(.bordered).disabled(isWorking || c.status != "cancelled")
+                                    Spacer()
+                                    Button(AppStrings.t("Export Internal ZIP", tr: "Dahili ZIP")) {
                                         Task { await exportZip(c.id, mode: "internal") }
                                     }
                                     .buttonStyle(.bordered).disabled(isWorking)
-                                    Button(AppStrings.t("Export Commercial ZIP", tr: "Ticari ZIP İndir")) {
+                                    Button(AppStrings.t("Export Commercial ZIP", tr: "Ticari ZIP")) {
                                         Task { await exportZip(c.id, mode: "commercial") }
                                     }
                                     .buttonStyle(.bordered).disabled(isWorking)

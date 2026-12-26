@@ -142,7 +142,7 @@ class CampaignGenerateScenesRequest(BaseModel):
 
 class CampaignQARequest(BaseModel):
     item_id: str
-    status: Literal["passed", "inconsistent", "failed", "pending"]
+    status: Literal["passed", "uncertain", "inconsistent", "failed", "pending"]
     summary: str = ""
 
 
@@ -189,6 +189,60 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _capture_reference_snapshot(repo: Repository, campaign: dict[str, Any]) -> dict[str, Any]:
+    snap: dict[str, Any] = {
+        "captured_at": datetime.now(timezone.utc).isoformat(),
+        "product": None,
+        "character": None,
+    }
+    if campaign.get("product_id"):
+        prod = repo.products.get_product(campaign["product_id"])
+        if prod:
+            p_refs = list(prod["locked_reference_ids"] or prod["reference_asset_ids"])
+            snap["product"] = {
+                "id": prod["id"],
+                "name": prod["name"],
+                "is_locked": prod["is_locked"],
+                "commercial_status": prod["commercial_status"],
+                "references": [
+                    {
+                        "asset_id": rid,
+                        "sha256": (a.sha256 if (a := repo.get_asset(rid)) else None),
+                    }
+                    for rid in p_refs
+                ],
+            }
+    if campaign.get("character_id"):
+        char = repo.get_character(campaign["character_id"])
+        if char:
+            snap["character"] = {
+                "id": char.id,
+                "name": char.name,
+                "references": [
+                    {
+                        "asset_id": rid,
+                        "sha256": (a.sha256 if (a := repo.get_asset(rid)) else None),
+                    }
+                    for rid in char.reference_asset_ids
+                ],
+            }
+    return snap
+
+
+def _invalidate_downstream(repo: Repository, campaign_id: str, reason: str) -> None:
+    """Invalidate approvals, assembled video render, and exported ZIP when upstream assets change."""
+    repo.campaigns.update_campaign(
+        campaign_id,
+        {
+            "approval_state": {"approved": False, "invalidated_reason": reason, "invalidated_at": datetime.now(timezone.utc).isoformat()},
+            "video_render_id": None,
+            "package_path": None,
+            "package_sha256": None,
+            "status": "needs_review",
+        },
+    )
 
 
 def register_phase9_routes(
@@ -476,7 +530,11 @@ def register_phase9_routes(
 
     @app.post("/campaigns", dependencies=[Depends(require_auth)], status_code=201)
     def create_campaign(body: CreateCampaignRequest) -> dict[str, Any]:
-        return repo.campaigns.create_campaign(**body.model_dump())
+        created = repo.campaigns.create_campaign(**body.model_dump())
+        snap = _capture_reference_snapshot(repo, created)
+        updated = repo.campaigns.update_campaign(created["id"], {"reference_snapshot": snap})
+        assert updated is not None
+        return updated
 
     @app.get("/campaigns/{campaign_id}", dependencies=[Depends(require_auth)])
     def get_campaign(campaign_id: str) -> dict[str, Any]:
@@ -617,8 +675,73 @@ def register_phase9_routes(
             except AdmissionError as exc:
                 raise HTTPException(status_code=400, detail={"code": exc.code, "message": exc.message}) from exc
             jobs.append(job.model_dump(mode="json"))
-        repo.campaigns.update_campaign(campaign_id, {"current_stage": "images", "status": "running"})
-        return {"campaign_id": campaign_id, "reference_asset_ids": refs, "jobs": jobs}
+        snap = c.get("reference_snapshot") or {}
+        if not snap.get("captured_at"):
+            snap = _capture_reference_snapshot(repo, c)
+        _invalidate_downstream(repo, campaign_id, "scene_regeneration")
+        repo.campaigns.update_campaign(
+            campaign_id,
+            {"current_stage": "images", "status": "running", "cancel_requested": 0, "reference_snapshot": snap},
+        )
+        return {"campaign_id": campaign_id, "reference_asset_ids": refs, "reference_snapshot": snap, "jobs": jobs}
+
+    @app.post("/campaigns/{campaign_id}/cancel", dependencies=[Depends(require_auth)])
+    def cancel_campaign(campaign_id: str) -> dict[str, Any]:
+        c = repo.campaigns.get_campaign(campaign_id)
+        if not c:
+            raise HTTPException(status_code=404, detail="Campaign not found")
+        updated = repo.campaigns.update_campaign(
+            campaign_id,
+            {"status": "cancelled", "cancel_requested": 1},
+        )
+        assert updated is not None
+        return updated
+
+    @app.post("/campaigns/{campaign_id}/resume", dependencies=[Depends(require_auth)])
+    def resume_campaign(campaign_id: str) -> dict[str, Any]:
+        c = repo.campaigns.get_campaign(campaign_id)
+        if not c:
+            raise HTTPException(status_code=404, detail="Campaign not found")
+        if c["status"] not in ("cancelled", "paused", "failed", "needs_review"):
+            return c
+        updated = repo.campaigns.update_campaign(
+            campaign_id,
+            {"status": "planned", "cancel_requested": 0},
+        )
+        assert updated is not None
+        return updated
+
+    @app.post("/campaigns/{campaign_id}/advance", dependencies=[Depends(require_auth)])
+    def advance_campaign(campaign_id: str) -> dict[str, Any]:
+        """Auto-progression state machine with mandatory human review/approval checkpoints."""
+        c = repo.campaigns.get_campaign(campaign_id)
+        if not c:
+            raise HTTPException(status_code=404, detail="Campaign not found")
+        if c.get("cancel_requested"):
+            raise HTTPException(status_code=409, detail={"code": "CAMPAIGN_CANCELLED", "message": "Campaign is cancelled. Resume before advancing."})
+        items = c["items"]
+        images = [i for i in items if i["kind"] in ("image", "enhanced_image") and i["asset_id"]]
+        needs_human = [i for i in items if i["qa_status"] in ("uncertain", "inconsistent")]
+        if not c["storyboard"]:
+            next_stage, next_status = "storyboard", "planned"
+        elif len(images) < c["scene_count"]:
+            next_stage, next_status = "images", "running"
+        elif needs_human:
+            next_stage, next_status = "qa_review", "awaiting_human_review"
+        elif not c["audio_asset_id"]:
+            next_stage, next_status = "narration", "running"
+        elif not c["video_render_id"]:
+            next_stage, next_status = "video_assembly", "running"
+        elif not c["approval_state"].get("approved"):
+            next_stage, next_status = "approval", "awaiting_approval"
+        else:
+            next_stage, next_status = "export", "ready_to_export"
+        updated = repo.campaigns.update_campaign(
+            campaign_id,
+            {"current_stage": next_stage, "status": next_status},
+        )
+        assert updated is not None
+        return updated
 
     @app.post("/campaigns/{campaign_id}/qa", dependencies=[Depends(require_auth)])
     def update_campaign_qa(campaign_id: str, body: CampaignQARequest) -> dict[str, Any]:
@@ -631,6 +754,8 @@ def register_phase9_routes(
         )
         if not updated:
             raise HTTPException(status_code=404, detail="Campaign item not found")
+        if body.status in ("inconsistent", "uncertain", "failed"):
+            _invalidate_downstream(repo, campaign_id, f"qa_{body.status}")
         return updated
 
     @app.post("/campaigns/{campaign_id}/approve", dependencies=[Depends(require_auth)])
@@ -641,6 +766,7 @@ def register_phase9_routes(
         items = c["items"]
         images = [i for i in items if i["kind"] in ("image", "enhanced_image") and i["asset_id"]]
         inconsistent = [i for i in items if i["qa_status"] == "inconsistent"]
+        uncertain = [i for i in items if i["qa_status"] == "uncertain"]
         missing: list[str] = []
         if len(images) < c["scene_count"]:
             missing.append(f"images ({len(images)}/{c['scene_count']})")
@@ -648,14 +774,14 @@ def register_phase9_routes(
             missing.append("audio narration")
         if not c["video_render_id"]:
             missing.append("video render")
-        if body.approved and (missing or inconsistent):
+        if body.approved and (missing or inconsistent or uncertain):
             raise HTTPException(
                 status_code=400,
                 detail={
                     "code": "INCOMPLETE_OR_INCONSISTENT_CAMPAIGN",
                     "message": (
                         f"Cannot approve campaign. Missing: {', '.join(missing) or 'none'}. "
-                        f"Inconsistent items: {len(inconsistent)}."
+                        f"Inconsistent: {len(inconsistent)}. Uncertain (needs human review): {len(uncertain)}."
                     ),
                 },
             )

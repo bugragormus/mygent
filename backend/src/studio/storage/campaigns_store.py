@@ -57,6 +57,8 @@ def _row_to_campaign(row: sqlite3.Row, items: list[dict[str, Any]] | None = None
         "package_path": row["package_path"],
         "package_sha256": row["package_sha256"],
         "error_message": row["error_message"],
+        "reference_snapshot": json.loads(row["reference_snapshot_json"] or "{}") if "reference_snapshot_json" in row.keys() else {},
+        "cancel_requested": bool(row["cancel_requested"]) if "cancel_requested" in row.keys() else False,
         "schema_version": int(row["schema_version"]),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
@@ -154,6 +156,7 @@ class CampaignStore:
             "storyboard": "storyboard_json",
             "subtitles": "subtitles_json",
             "approval_state": "approval_state_json",
+            "reference_snapshot": "reference_snapshot_json",
         }
         plain_cols = {
             "project_id",
@@ -176,6 +179,7 @@ class CampaignStore:
             "package_path",
             "package_sha256",
             "error_message",
+            "cancel_requested",
         }
         sets: list[str] = ["updated_at=?"]
         vals: list[Any] = [_now_iso()]

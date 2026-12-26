@@ -599,4 +599,12 @@ def migrate(conn: sqlite3.Connection) -> int:
         if col not in char_cols:
             with conn:
                 conn.execute(f"ALTER TABLE characters ADD COLUMN {col} {col_type}")
+    camp_cols = {r["name"] for r in conn.execute("PRAGMA table_info(campaigns)").fetchall()}
+    for col, col_type in (
+        ("reference_snapshot_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ("cancel_requested", "INTEGER NOT NULL DEFAULT 0"),
+    ):
+        if col not in camp_cols:
+            with conn:
+                conn.execute(f"ALTER TABLE campaigns ADD COLUMN {col} {col_type}")
     return current

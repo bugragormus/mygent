@@ -134,3 +134,105 @@ def test_phase9_campaign_incomplete_and_inconsistent_rejection_and_zip(tmp_path:
     # Cannot export unapproved campaign
     r_exp_unapp = client.get(f"/campaigns/{camp['id']}/export?mode=internal", headers=AUTH)
     assert r_exp_unapp.status_code == 400
+
+
+def test_phase9_snapshot_invalidation_uncertain_qa_cancel_resume(tmp_path: Path) -> None:
+    cfg = Settings(
+        data_dir=tmp_path / "data",
+        cache_dir=tmp_path / "cache",
+        session_token=TOKEN,
+        worker_mode="mock",
+    )
+    app = create_app(cfg, adapter=MockAdapter())
+    client = TestClient(app)
+
+    # Create product with locked reference
+    img = REPO_ROOT / "outputs/phase68/campaign_b_en_product/product_1.png"
+    imp_id = client.post("/assets/import", json={"file_path": str(img)}, headers=AUTH).json()["asset"]["id"]
+    prod = client.post("/products", json={"name": "Desk Lamp"}, headers=AUTH).json()
+    client.post(f"/products/{prod['id']}/references", json={"asset_id": imp_id}, headers=AUTH)
+    client.put(f"/products/{prod['id']}/lock", json={"locked": True}, headers=AUTH)
+
+    camp = client.post(
+        "/campaigns",
+        json={"name": "Lamp Snapshot", "brief": "Lamp test", "language": "tr", "scene_count": 1, "product_id": prod["id"]},
+        headers=AUTH,
+    ).json()
+
+    # Immutable snapshot captured on campaign creation
+    snap = camp["reference_snapshot"]
+    assert snap["product"]["id"] == prod["id"]
+    assert snap["product"]["references"][0]["asset_id"] == imp_id
+
+    # Unlocking/removing live product ref MUST NOT mutate campaign snapshot
+    client.delete(f"/products/{prod['id']}/references/{imp_id}", headers=AUTH)
+    refreshed = client.get(f"/campaigns/{camp['id']}", headers=AUTH).json()
+    assert refreshed["reference_snapshot"]["product"]["references"][0]["asset_id"] == imp_id
+
+    # Cancel prevents advance (HTTP 409); resume clears cancellation
+    c_canc = client.post(f"/campaigns/{camp['id']}/cancel", headers=AUTH).json()
+    assert c_canc["status"] == "cancelled"
+    r_adv_blocked = client.post(f"/campaigns/{camp['id']}/advance", headers=AUTH)
+    assert r_adv_blocked.status_code == 409
+    c_res = client.post(f"/campaigns/{camp['id']}/resume", headers=AUTH).json()
+    assert c_res["cancel_requested"] is False
+
+    # Add scene item directly via repo (test harness) and test uncertain QA blocks approval + invalidates downstream
+    repo = app.state.repo
+    item = repo.campaigns.add_item(
+        camp["id"],
+        kind="image",
+        scene_index=0,
+        asset_id=imp_id,
+        prompt="lamp scene",
+        qa_status="uncertain",
+        commercial_allowed=False,
+    )
+    vp = client.post(
+        "/video/projects",
+        json={"name": "Lamp Video", "aspect": "9:16", "quality": "720p"},
+        headers=AUTH,
+    ).json()
+    with repo._lock, repo.conn:
+        repo.conn.execute(
+            """
+            INSERT INTO video_renders (
+                id, video_project_id, relative_path, sha256, byte_size,
+                width, height, duration_s, fps, video_codec, audio_codec,
+                render_s, commercial_allowed, approved, metadata_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', datetime('now'))
+            """,
+            ("render-test-1", vp["id"], "videos/test.mp4", "abc123", 1024, 720, 1280, 3.0, 30.0, "h264", "aac", 1.0, 1, 0),
+        )
+    repo.campaigns.update_campaign(
+        camp["id"],
+        {
+            "storyboard": [{"scene_index": 0, "visual_prompt": "lamp"}],
+            "audio_asset_id": "test-audio-id",
+            "video_project_id": vp["id"],
+            "video_render_id": "render-test-1",
+        },
+    )
+    # Advance MUST stop at awaiting_human_review for uncertain QA
+    adv = client.post(f"/campaigns/{camp['id']}/advance", headers=AUTH).json()
+    assert adv["status"] == "awaiting_human_review"
+    assert adv["current_stage"] == "qa_review"
+
+    # Approval MUST reject uncertain QA item (HTTP 400)
+    r_unc = client.post(f"/campaigns/{camp['id']}/approve", json={"approved": True}, headers=AUTH)
+    assert r_unc.status_code == 400
+    assert "Uncertain" in r_unc.json()["detail"]["message"]
+
+    # Marking item passed clears human review block -> approval succeeds
+    client.post(f"/campaigns/{camp['id']}/qa", json={"item_id": item["id"], "status": "passed"}, headers=AUTH)
+    r_ok = client.post(f"/campaigns/{camp['id']}/approve", json={"approved": True}, headers=AUTH)
+    assert r_ok.status_code == 200
+    assert r_ok.json()["approval_state"]["approved"] is True
+
+    # Changing QA back to uncertain invalidates approval & downstream video render!
+    client.post(f"/campaigns/{camp['id']}/qa", json={"item_id": item["id"], "status": "uncertain"}, headers=AUTH)
+    inv = client.get(f"/campaigns/{camp['id']}", headers=AUTH).json()
+    assert inv["approval_state"]["approved"] is False
+    assert inv["video_render_id"] is None
+    assert inv["status"] == "needs_review"
+
