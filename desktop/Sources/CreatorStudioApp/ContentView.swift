@@ -989,6 +989,18 @@ public struct ContentView: View {
                                     .tint(theme.accent)
                                     .disabled(!vm.isConnected)
                                 }
+                                HStack(spacing: 8) {
+                                    Button {
+                                        Task { await uploadReferenceVoiceForCharacter(c) }
+                                    } label: {
+                                        Label(AppStrings.t("Upload Reference Voice (WAV/MP3)…", tr: "Özel Referans Ses Yükle (WAV/MP3)…"), systemImage: "waveform.badge.plus")
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .disabled(!vm.isConnected)
+                                    Text(AppStrings.t("Gives this character a unique voice in Chatterbox (TR/EN).", tr: "Bu karaktere Chatterbox'ta (TR/EN) kendine özgü bir ses verir."))
+                                        .font(AppTypography.metadata)
+                                        .foregroundStyle(theme.textMuted)
+                                }
                                 if let vmsg = voiceStatusText {
                                     Text(vmsg)
                                         .font(AppTypography.metadata)
@@ -1339,6 +1351,55 @@ public struct ContentView: View {
                     ? AppStrings.t("Voice unassigned.", tr: "Ses ataması kaldırıldı.")
                     : AppStrings.t("Character voice saved.", tr: "Karakter sesi kaydedildi.")
             }
+        } catch {
+            voiceStatusText = error.localizedDescription
+        }
+    }
+
+    private func uploadReferenceVoiceForCharacter(_ c: CharacterRecord) async {
+        guard let urls = pickImportFiles(allowedTypes: [.wav, .mp3]), let url = urls.first else { return }
+        guard let base = URL(string: vm.serverURL) else { return }
+        do {
+            // 1. Create a dedicated Chatterbox reference profile for this character
+            var cReq = URLRequest(url: base.appendingPathComponent("voices"))
+            cReq.httpMethod = "POST"
+            cReq.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+            cReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            let createBody: [String: Any] = [
+                "name": "\(c.name) (Custom Voice)",
+                "description": "Reference voice uploaded for \(c.name)",
+                "model_id": "chatterbox-mtl-v3",
+                "language": "tr",
+                "voice_type": "reference",
+                "character_id": c.id,
+                "consent_confirmed": true,
+                "commercial_allowed": false,
+            ]
+            cReq.httpBody = try JSONSerialization.data(withJSONObject: createBody)
+            let (cData, cResp) = try await URLSession.shared.data(for: cReq)
+            guard let cHttp = cResp as? HTTPURLResponse, (200...299).contains(cHttp.statusCode),
+                  let created = try? JSONDecoder().decode(VoiceProfileDTO.self, from: cData) else {
+                voiceStatusText = friendlyAPIError(String(data: cData, encoding: .utf8) ?? "Voice creation failed")
+                return
+            }
+
+            // 2. Attach the WAV/MP3 reference audio file
+            var aReq = URLRequest(url: base.appendingPathComponent("voices/\(created.id)/reference"))
+            aReq.httpMethod = "POST"
+            aReq.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+            aReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            aReq.httpBody = try JSONSerialization.data(withJSONObject: ["file_path": url.path, "consent_confirmed": true])
+            let (aData, aResp) = try await URLSession.shared.data(for: aReq)
+            guard let aHttp = aResp as? HTTPURLResponse, (200...299).contains(aHttp.statusCode) else {
+                voiceStatusText = friendlyAPIError(String(data: aData, encoding: .utf8) ?? "Reference attach failed")
+                return
+            }
+
+            // 3. Bind to character and reload picker
+            assignedVoiceID = created.id
+            await saveCharacterVoice(characterID: c.id)
+            await loadCharacterVoiceData(characterID: c.id)
+            voiceStatusText = AppStrings.t("Custom voice uploaded & linked to \(c.name).", tr: "Özel ses yüklendi ve \(c.name) karakterine bağlandı.")
         } catch {
             voiceStatusText = error.localizedDescription
         }

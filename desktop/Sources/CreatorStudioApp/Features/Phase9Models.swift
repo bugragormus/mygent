@@ -52,6 +52,24 @@ public struct CampaignItemRecord: Codable, Identifiable, Sendable {
     }
 }
 
+public struct CampaignStoryboardScene: Codable, Sendable {
+    public var sceneIndex: Int?
+    public var visualPrompt: String
+    public var caption: String?
+
+    public init(sceneIndex: Int? = nil, visualPrompt: String = "", caption: String? = nil) {
+        self.sceneIndex = sceneIndex
+        self.visualPrompt = visualPrompt
+        self.caption = caption
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case caption
+        case sceneIndex = "scene_index"
+        case visualPrompt = "visual_prompt"
+    }
+}
+
 public struct CampaignRecord: Codable, Identifiable, Sendable {
     public let id: String
     public let projectID: String?
@@ -66,6 +84,7 @@ public struct CampaignRecord: Codable, Identifiable, Sendable {
     public let voiceProfileID: String?
     public let status: String
     public let currentStage: String
+    public let storyboard: [CampaignStoryboardScene]?
     public let adCopy: String
     public let narrationScript: String
     public let audioAssetID: String?
@@ -77,7 +96,7 @@ public struct CampaignRecord: Codable, Identifiable, Sendable {
     public let items: [CampaignItemRecord]
 
     enum CodingKeys: String, CodingKey {
-        case id, name, brief, language, aspect, status, items
+        case id, name, brief, language, aspect, status, items, storyboard
         case projectID = "project_id"
         case templateID = "template_id"
         case sceneCount = "scene_count"

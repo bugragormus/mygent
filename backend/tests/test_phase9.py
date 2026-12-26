@@ -34,11 +34,31 @@ def test_mlx_lm_planner_public_interface() -> None:
     assert planner.revision == "abc123"
 
 
+def _make_test_png(path: Path, width: int = 32, height: int = 32) -> Path:
+    import struct, zlib
+    def _chunk(t: bytes, d: bytes) -> bytes:
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    raw = (b"\x00" + b"\x90\x90\x90" * width) * height
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(raw)) + _chunk(b"IEND", b""))
+    return path
+
+
+def _make_test_wav(path: Path, duration_s: float = 0.5, sr: int = 16000) -> Path:
+    import wave
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(b"\x00\x00" * int(sr * duration_s))
+    return path
+
+
 def test_phase9_product_character_ref_propagation_and_dependencies(tmp_path: Path) -> None:
     client = _client(tmp_path)
     proj = client.post("/projects", json={"name": "Lamp Co"}, headers=AUTH).json()
 
-    img = REPO_ROOT / "outputs/phase68/campaign_b_en_product/product_1.png"
+    img = _make_test_png(tmp_path / "product_1.png")
     imp = client.post("/assets/import", json={"file_path": str(img), "project_id": proj["id"]}, headers=AUTH)
     assert imp.status_code == 201, imp.text
     lamp_asset_id = imp.json()["asset"]["id"]
@@ -64,7 +84,7 @@ def test_phase9_product_character_ref_propagation_and_dependencies(tmp_path: Pat
         json={"name": "Selin", "appearance": "short dark hair", "style": "editorial"},
         headers=AUTH,
     ).json()
-    ref2 = REPO_ROOT / "outputs/phase67b/refs/ref_01.png"
+    ref2 = _make_test_png(tmp_path / "ref_01.png")
     a2 = client.post(
         "/assets/import",
         json={"file_path": str(ref2), "character_id": char["id"], "attach_as_reference": True},
@@ -116,7 +136,7 @@ def test_phase9_public_campaign_execution_snapshot_and_strict_gates(tmp_path: Pa
     with _client(tmp_path) as client:
 
         # Import lamp reference and lock it on Product
-        img = REPO_ROOT / "outputs/phase68/campaign_b_en_product/product_1.png"
+        img = _make_test_png(tmp_path / "product_1.png")
         imp_id = client.post("/assets/import", json={"file_path": str(img)}, headers=AUTH).json()["asset"]["id"]
         prod = client.post("/products", json={"name": "Desk Lamp"}, headers=AUTH).json()
         client.post(f"/products/{prod['id']}/references", json={"asset_id": imp_id}, headers=AUTH)
@@ -212,7 +232,7 @@ def test_phase9_positive_end_to_end_campaign_zip_export(tmp_path: Path, monkeypa
 
     def fake_synthesize_tts(self, text: str, **kwargs):
         # Write a real existing WAV through AudioStore so /assemble-video & /export verify real bytes
-        src_wav = REPO_ROOT / "outputs/audio-verification/kokoro_smoke_en.wav"
+        src_wav = _make_test_wav(tmp_path / "e2e_src.wav", 0.5)
         dest_dir = self.scheduler.settings.assets_dir / "audio"
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest_wav = dest_dir / "e2e_narration.wav"
@@ -245,7 +265,7 @@ def test_phase9_positive_end_to_end_campaign_zip_export(tmp_path: Path, monkeypa
 
     with _client(tmp_path) as client:
         # 1. Import product reference & lock (imported asset is commercial_status=restricted)
-        img = REPO_ROOT / "outputs/phase68/campaign_b_en_product/product_1.png"
+        img = _make_test_png(tmp_path / "product_1.png")
         imp_id = client.post("/assets/import", json={"file_path": str(img)}, headers=AUTH).json()["asset"]["id"]
         prod = client.post("/products", json={"name": "Oak Desk Lamp"}, headers=AUTH).json()
         client.post(f"/products/{prod['id']}/references", json={"asset_id": imp_id}, headers=AUTH)

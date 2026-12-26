@@ -25,6 +25,7 @@ public struct CampaignsStudioView: View {
     @State private var newProdID: String?
 
     @State private var showAdvanced: Bool = false
+    @State private var draftStoryboard: [CampaignStoryboardScene] = []
     @State private var isWorking: Bool = false
     @State private var statusMsg: String?
     @State private var errMsg: String?
@@ -410,6 +411,60 @@ public struct CampaignsStudioView: View {
 
             // Single Clear Next-Action Banner
             nextActionCard(c)
+
+            // Editable Storyboard Pre-Approval (review/edit prompts before spending GPU time!)
+            if c.items.isEmpty && !(c.storyboard ?? []).isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(AppStrings.t("Review Storyboard Before Generating", tr: "Üretim Öncesi Senaryoyu Kontrol Et"))
+                                .font(.system(size: 15, weight: .semibold))
+                            Text(AppStrings.t("Edit any scene description below before spending GPU time.", tr: "GPU süresi harcamadan önce sahne açıklamalarını buradan düzeltebilirsin."))
+                                .font(AppTypography.metadata).foregroundStyle(theme.textSecondary)
+                        }
+                        Spacer()
+                        Button(AppStrings.t("Save Plan", tr: "Planı Kaydet")) {
+                            Task { await saveStoryboard(c.id) }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isWorking)
+                        Button {
+                            Task {
+                                await saveStoryboard(c.id)
+                                await runStep("POST", path: "campaigns/\(c.id)/generate-scenes", body: [:], label: "Scene jobs queued")
+                            }
+                        } label: {
+                            Label(AppStrings.t("Approve Plan & Generate Scenes", tr: "Onayla ve Sahneleri Üret"), systemImage: "sparkles")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(theme.accent)
+                        .disabled(isWorking)
+                    }
+
+                    ForEach(draftStoryboard.indices, id: \.self) { idx in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(AppStrings.t("Scene \(idx + 1)", tr: "Sahne \(idx + 1)"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(theme.textSecondary)
+                            TextEditor(text: $draftStoryboard[idx].visualPrompt)
+                                .font(AppTypography.secondary)
+                                .frame(minHeight: 54, maxHeight: 90)
+                                .padding(4)
+                                .scrollContentBackground(.hidden)
+                                .background(theme.canvas)
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border, lineWidth: 1))
+                                .cornerRadius(6)
+                        }
+                    }
+                }
+                .padding(16)
+                .background(theme.surface)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.border, lineWidth: 1))
+                .cornerRadius(12)
+                .task(id: c.id) {
+                    draftStoryboard = c.storyboard ?? []
+                }
+            }
 
             // Scene Gallery Grid
             if !c.items.isEmpty {
@@ -875,6 +930,16 @@ public struct CampaignsStudioView: View {
             statusMsg = AppStrings.t("Campaign created & started.", tr: "Kampanya oluşturuldu ve başlatıldı.")
             await reload()
         } catch { errMsg = error.localizedDescription }
+    }
+
+    private func saveStoryboard(_ id: String) async {
+        guard !draftStoryboard.isEmpty else { return }
+        let payload = draftStoryboard.enumerated().map { idx, sc -> [String: Any] in
+            var d: [String: Any] = ["scene_index": idx + 1, "visual_prompt": sc.visualPrompt]
+            if let cap = sc.caption { d["caption"] = cap }
+            return d
+        }
+        await runStep("PUT", path: "campaigns/\(id)", body: ["storyboard": payload], label: "Storyboard saved")
     }
 
     private func approveAndDownload(_ id: String) async {

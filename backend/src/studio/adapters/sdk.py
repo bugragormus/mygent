@@ -233,7 +233,7 @@ def build_default_adapter_registry() -> AdapterRegistry:
         AdapterDescriptor(
             id="mlx-lm-planner",
             runtime="mlx-lm",
-            supported_architectures=("qwen3-4b-instruct",),
+            supported_architectures=("qwen3-4b-instruct", "qwen3-8b-instruct"),
             capabilities=("planning", "prompt-revision"),
             supports_cancel=True,
             supports_reference_images=False,
@@ -258,7 +258,7 @@ def build_default_adapter_registry() -> AdapterRegistry:
         AdapterDescriptor(
             id="llama-cpp-reward",
             runtime="llama.cpp",
-            supported_architectures=("photoagent-ugc-reward-7b-gguf",),
+            supported_architectures=("photoagent-ugc-reward-7b-gguf", "qwen2.5-vl-reward-gguf"),
             capabilities=("reward-scoring",),
             supports_cancel=True,
             supports_reference_images=True,
@@ -307,7 +307,7 @@ def build_default_adapter_registry() -> AdapterRegistry:
         AdapterDescriptor(
             id="mlx-audio-chatterbox",
             runtime="mlx-audio",
-            supported_architectures=("chatterbox-mtl-v3",),
+            supported_architectures=("chatterbox-mtl-v3", "chatterbox-multilingual-v3"),
             capabilities=("text_to_speech", "multilingual_tts", "voice_cloning", "voice_conditioning", "audio_generation"),
             supports_cancel=True,
             supports_reference_images=False,

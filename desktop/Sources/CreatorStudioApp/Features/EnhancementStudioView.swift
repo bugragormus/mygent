@@ -80,12 +80,13 @@ public struct EnhancementStudioView: View {
                                         Text(AppStrings.t("Enhanced output will appear here", tr: "İyileştirilmiş çıktı burada görünür"))
                                             .font(AppTypography.secondary).foregroundStyle(theme.textSecondary)
                                     }
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .frame(maxWidth: .infinity, minHeight: 280, maxHeight: 420)
                                     .background(theme.surface)
                                     .overlay(RoundedRectangle(cornerRadius: Radii.panel).stroke(theme.border, lineWidth: 1))
                                     .cornerRadius(Radii.panel)
                                 }
                             }
+                            .frame(maxHeight: 460)
                             .padding(Spacing.lg)
                             if let msg = statusMessage {
                                 Text(msg).font(AppTypography.mono).foregroundStyle(theme.success)

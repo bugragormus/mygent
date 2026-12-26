@@ -38,19 +38,59 @@ def _write_minimal_webp(path: Path, width: int = 32, height: int = 24) -> None:
     path.write_bytes(b"RIFF" + struct.pack("<I", riff_size) + b"WEBP" + vp8x_chunk)
 
 
+def _write_minimal_png(path: Path, width: int = 16, height: int = 16) -> None:
+    import zlib
+    def _chunk(t: bytes, d: bytes) -> bytes:
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    raw = (b"\x00" + b"\x80\x80\x80" * width) * height
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(raw)) + _chunk(b"IEND", b""))
+
+
+def _write_minimal_wav(path: Path, duration_s: float = 0.25, sr: int = 16000) -> None:
+    import wave
+    n = int(sr * duration_s)
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(b"\x00\x00" * n)
+
+
+def _write_ffmpeg_media(tmp_path: Path) -> tuple[Path, Path, Path]:
+    import subprocess
+    from studio.adapters.sdk import _find_binary
+    ff = _find_binary("ffmpeg") or "ffmpeg"
+    jpg = tmp_path / "sample.jpg"
+    mp3 = tmp_path / "sample.mp3"
+    mp4 = tmp_path / "sample.mp4"
+    wav = tmp_path / "src.wav"
+    _write_minimal_wav(wav, 0.3)
+    subprocess.run([ff, "-y", "-f", "lavfi", "-i", "color=c=gray:s=32x32:d=0.1", "-frames:v", "1", str(jpg)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Minimal valid ID3v2.3-tagged MP3 frame (avoids GPL libmp3lame dependency in LGPL FFmpeg)
+    mp3.write_bytes(b"ID3\x03\x00\x00\x00\x00\x00\x00" + b"\xff\xfb\x90\x00" + b"\x00" * 413)
+    subprocess.run([ff, "-y", "-f", "lavfi", "-i", "color=c=gray:s=32x32:d=0.2", "-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", str(mp4)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return jpg, mp3, mp4
+
+
 def test_import_supported_media_types_and_rights(tmp_path: Path) -> None:
     client = _make_client(tmp_path)
 
     webp_path = tmp_path / "sample.webp"
     _write_minimal_webp(webp_path, 48, 32)
+    png_path = tmp_path / "sample.png"
+    _write_minimal_png(png_path, 32, 32)
+    wav_path = tmp_path / "sample.wav"
+    _write_minimal_wav(wav_path, 0.25)
+    jpg_path, mp3_path, mp4_path = _write_ffmpeg_media(tmp_path)
 
     cases = [
-        (REPO_ROOT / "outputs/phase67b/refs/ref_01.png", "image", "image/png"),
-        (REPO_ROOT / "outputs/phase65b/mila_ad_thumb.jpg", "image", "image/jpeg"),
+        (png_path, "image", "image/png"),
+        (jpg_path, "image", "image/jpeg"),
         (webp_path, "image", "image/webp"),
-        (REPO_ROOT / "outputs/audio-verification/kokoro_smoke_en.wav", "audio", "audio/wav"),
-        (REPO_ROOT / "outputs/audio-verification/tr_chatterbox_ad.mp3", "audio", "audio/mpeg"),
-        (REPO_ROOT / "outputs/phase69/mix_ad.mp4", "video", "video/mp4"),
+        (wav_path, "audio", "audio/wav"),
+        (mp3_path, "audio", "audio/mpeg"),
+        (mp4_path, "video", "video/mp4"),
     ]
 
     seen_ids: set[str] = set()
@@ -119,8 +159,10 @@ def test_import_character_reference_project_and_restart_persistence(tmp_path: Pa
         headers=AUTH,
     ).json()
 
-    ref1 = REPO_ROOT / "outputs/phase67b/refs/ref_01.png"
-    ref2 = REPO_ROOT / "outputs/phase67b/refs/ref_02.png"
+    ref1 = tmp_path / "ref_01.png"
+    ref2 = tmp_path / "ref_02.png"
+    _write_minimal_png(ref1, 32, 32)
+    _write_minimal_png(ref2, 32, 32)
 
     r1 = client1.post(
         "/assets/import",
@@ -152,7 +194,8 @@ def test_import_character_reference_project_and_restart_persistence(tmp_path: Pa
     assert len(r2.json()["character"]["reference_asset_ids"]) == 2
 
     # Non-image cannot be attached as character reference
-    wav = REPO_ROOT / "outputs/audio-verification/kokoro_smoke_en.wav"
+    wav = tmp_path / "bad_ref.wav"
+    _write_minimal_wav(wav, 0.2)
     bad_ref = client1.post(
         "/assets/import",
         json={

@@ -1506,6 +1506,41 @@ def create_app(
             raise HTTPException(status_code=404, detail="Voice profile not found")
         return repo.audio.list_voice_versions(profile_id)
 
+    @app.post("/voices/{profile_id}/reference", dependencies=[Depends(require_auth)])
+    def attach_voice_reference(profile_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Copy an authorized local WAV/MP3 into managed audio storage and bind it to a voice profile."""
+        import shutil as _shutil
+        from studio.domain.models import new_id
+
+        prof = repo.audio.get_voice_profile(profile_id)
+        if not prof:
+            raise HTTPException(status_code=404, detail="Voice profile not found")
+        src_str = str(body.get("file_path") or "").strip()
+        if not src_str:
+            raise HTTPException(status_code=400, detail={"code": "PATH_REQUIRED", "message": "Reference audio file_path is required."})
+        src = Path(src_str)
+        if not src.exists() or not src.is_file():
+            raise HTTPException(status_code=404, detail={"code": "FILE_MISSING", "message": "Reference audio file not found."})
+        ext = src.suffix.lower()
+        if ext not in (".wav", ".mp3"):
+            raise HTTPException(status_code=400, detail={"code": "INVALID_FORMAT", "message": "Only WAV or MP3 reference audio is supported."})
+        if src.stat().st_size > 50 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail={"code": "FILE_TOO_LARGE", "message": "Reference audio must be under 50 MB."})
+        rel = f"audio/refs/{profile_id[:8]}_{new_id()[:8]}{ext}"
+        dst = safe_resolve(settings.assets_dir, rel)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        _shutil.copy2(src, dst)
+        updated = repo.audio.update_voice_profile(
+            profile_id,
+            {
+                "reference_audio_path": rel,
+                "voice_type": "reference",
+                "consent_confirmed": bool(body.get("consent_confirmed", True)),
+            },
+            change_note=f"attached reference audio {src.name}",
+        )
+        return updated or prof
+
     @app.delete("/voices/{profile_id}", dependencies=[Depends(require_auth)])
     def delete_voice(profile_id: str) -> dict[str, Any]:
         try:
