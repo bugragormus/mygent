@@ -311,3 +311,20 @@ def test_phase9_positive_end_to_end_campaign_zip_export(tmp_path: Path, monkeypa
         exp_com = client.get(f"/campaigns/{camp['id']}/export?mode=commercial", headers=AUTH)
         assert exp_com.status_code == 403
 
+        # 11. Per-scene regeneration enforces bounded retry limit (max 3 -> HTTP 409)
+        for expected_retry in (1, 2, 3):
+            reg = client.post(
+                f"/campaigns/{camp['id']}/items/{item['id']}/regenerate",
+                json={"model_id": "flux2-klein-4b-q4", "width": 512, "height": 512, "steps": 4},
+                headers=AUTH,
+            )
+            assert reg.status_code == 202, reg.text
+            assert reg.json()["retries"] == expected_retry
+        reg_over = client.post(
+            f"/campaigns/{camp['id']}/items/{item['id']}/regenerate",
+            json={"model_id": "flux2-klein-4b-q4", "width": 512, "height": 512, "steps": 4},
+            headers=AUTH,
+        )
+        assert reg_over.status_code == 409
+        assert reg_over.json()["detail"]["code"] == "RETRY_LIMIT_EXCEEDED"
+

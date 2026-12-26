@@ -712,6 +712,66 @@ def register_phase9_routes(
         )
         return {"campaign_id": campaign_id, "reference_asset_ids": refs, "reference_snapshot": snap, "items": created_items, "jobs": jobs}
 
+    @app.post("/campaigns/{campaign_id}/items/{item_id}/regenerate", dependencies=[Depends(require_auth)], status_code=202)
+    def regenerate_campaign_item(campaign_id: str, item_id: str, body: CampaignGenerateScenesRequest) -> dict[str, Any]:
+        """Per-scene regeneration using immutable reference snapshot with bounded retry limit (max 3)."""
+        MAX_ITEM_RETRIES = 3
+        c = repo.campaigns.get_campaign(campaign_id)
+        if not c:
+            raise HTTPException(status_code=404, detail="Campaign not found")
+        target = next((i for i in c["items"] if i["id"] == item_id), None)
+        if not target:
+            raise HTTPException(status_code=404, detail="Campaign item not found")
+        meta = dict(target.get("metadata") or {})
+        retries = int(meta.get("retries", 0))
+        if retries >= MAX_ITEM_RETRIES:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "RETRY_LIMIT_EXCEEDED", "message": f"Scene already reached maximum {MAX_ITEM_RETRIES} regeneration attempts."},
+            )
+        snap = c.get("reference_snapshot") or {}
+        refs: list[str] = []
+        for section in ("product", "character"):
+            info = snap.get(section) or {}
+            for r in info.get("references") or []:
+                rid = r.get("asset_id")
+                if rid and rid not in refs:
+                    refs.append(rid)
+        refs = refs[:4]
+        if refs:
+            model = repo.get_model(body.model_id)
+            if not model or "image-edit" not in model.capabilities:
+                raise HTTPException(
+                    status_code=400,
+                    detail={"code": "REFERENCE_MODEL_REQUIRED", "message": "Locked references require flux2-klein-4b-q4."},
+                )
+        retries += 1
+        meta["retries"] = retries
+        repo.campaigns.update_item(
+            item_id,
+            {"asset_id": None, "qa_status": "pending", "qa_summary": f"Regeneration attempt {retries}/{MAX_ITEM_RETRIES}", "metadata": meta},
+        )
+        _invalidate_downstream(repo, campaign_id, f"scene_regenerated_{item_id[:8]}")
+        req = GenerationRequest(
+            model_id=body.model_id,
+            prompt=target["prompt"] or c["brief"],
+            width=body.width,
+            height=body.height,
+            steps=body.steps,
+            seed=body.seed + target["scene_index"] + retries * 100,
+            project_id=c["project_id"],
+            character_id=c["character_id"],
+            product_id=c["product_id"],
+            campaign_id=campaign_id,
+            campaign_item_id=item_id,
+            reference_asset_ids=refs,
+        )
+        try:
+            job, _ = scheduler.enqueue_generation(req)
+        except AdmissionError as exc:
+            raise HTTPException(status_code=400, detail={"code": exc.code, "message": exc.message}) from exc
+        return {"campaign_id": campaign_id, "item_id": item_id, "retries": retries, "max_retries": MAX_ITEM_RETRIES, "reference_asset_ids": refs, "job": job.model_dump(mode="json")}
+
     @app.post("/campaigns/{campaign_id}/cancel", dependencies=[Depends(require_auth)])
     def cancel_campaign(campaign_id: str) -> dict[str, Any]:
         c = repo.campaigns.get_campaign(campaign_id)

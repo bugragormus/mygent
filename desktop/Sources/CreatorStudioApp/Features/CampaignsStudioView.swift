@@ -228,6 +228,10 @@ public struct CampaignsStudioView: View {
                                                 Task { await runStep("POST", path: "campaigns/\(c.id)/qa", body: ["item_id": item.id, "status": "inconsistent", "summary": "Owner flagged inconsistent"], label: "Marked inconsistent") }
                                             }
                                             .buttonStyle(.bordered).controlSize(.small).disabled(isWorking)
+                                            Button(AppStrings.t("Regen", tr: "Yeniden")) {
+                                                Task { await runStep("POST", path: "campaigns/\(c.id)/items/\(item.id)/regenerate", body: [:], label: "Scene regeneration queued") }
+                                            }
+                                            .buttonStyle(.bordered).controlSize(.small).disabled(isWorking)
                                         }
                                     }
                                 }

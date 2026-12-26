@@ -817,7 +817,45 @@ public struct ContentView: View {
                                         .buttonStyle(.borderless)
                                     }
                                 }
-                                .font(AppTypography.secondary)
+
+                                let charCandidates = vm.assets.filter { a in
+                                    let low = a.relativePath.lowercased()
+                                    return a.characterID == c.id
+                                        && !c.referenceAssetIDs.contains(a.id)
+                                        && !low.hasSuffix(".wav") && !low.hasSuffix(".mp3") && !low.hasSuffix(".mp4")
+                                }
+                                if !charCandidates.isEmpty {
+                                    Text(AppStrings.t("Candidate Gallery", tr: "Aday Galerisi"))
+                                        .font(AppTypography.metadata).foregroundStyle(theme.textMuted)
+                                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 110, maximum: 150), spacing: Spacing.sm)], spacing: Spacing.sm) {
+                                        ForEach(charCandidates.prefix(8)) { a in
+                                            VStack(spacing: 4) {
+                                                Group {
+                                                    if let img = vm.thumbnails[a.id] {
+                                                        Image(nsImage: img).resizable().scaledToFill()
+                                                    } else {
+                                                        theme.canvas.task(id: a.id) { await vm.loadThumbnail(for: a.id) }
+                                                    }
+                                                }
+                                                .frame(height: 92).clipped().cornerRadius(Radii.control)
+                                                Button(AppStrings.t("Use Identity", tr: "Kimlik Yap")) {
+                                                    Task {
+                                                        guard let base = URL(string: vm.serverURL) else { return }
+                                                        var req = URLRequest(url: base.appendingPathComponent("characters/\(c.id)/approve-identity"))
+                                                        req.httpMethod = "POST"
+                                                        req.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+                                                        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                                                        req.httpBody = try? JSONSerialization.data(withJSONObject: ["asset_id": a.id])
+                                                        _ = try? await URLSession.shared.data(for: req)
+                                                        await vm.refreshAll()
+                                                    }
+                                                }
+                                                .buttonStyle(.bordered).controlSize(.small)
+                                            }
+                                            .padding(4).background(theme.elevated).cornerRadius(Radii.panel)
+                                        }
+                                    }
+                                }
 
                                 if showAssetRefPicker {
                                     HStack {
