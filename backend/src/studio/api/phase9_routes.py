@@ -184,6 +184,10 @@ class RemoveAssignmentRequest(BaseModel):
     target_id: str
 
 
+_ACTIVE_CAMPAIGN_LOCK = __import__("threading").Lock()
+_ACTIVE_CAMPAIGN_THREADS: dict[str, Any] = {}
+
+
 def _sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -896,6 +900,25 @@ def register_phase9_routes(
         motions = ("zoom_in", "pan_right", "zoom_out")
         t_cursor = 0.0
         commercial_ok = True
+        vo_path: Path | None = None
+        vo_duration_s: float = 0.0
+        if c.get("audio_asset_id"):
+            ar = repo.audio.get_audio_asset(c["audio_asset_id"])
+            if ar:
+                candidate = safe_resolve(cfg.assets_dir, ar["relative_path"])
+                if candidate.exists():
+                    vo_path = candidate
+                    vo_duration_s = float(ar.get("duration_s") or 0.0)
+                    if ar.get("commercial_status") != "allowed":
+                        commercial_ok = False
+        # Align total video duration & SRT timings to cover full narration without truncation
+        num_scenes = len(images)
+        eff_scene_dur = body.scene_duration_s
+        if vo_duration_s > 0.0 and num_scenes > 0:
+            eff_scene_dur = max(body.scene_duration_s, round((vo_duration_s + 0.3) / num_scenes, 2))
+        scenes_payload = []
+        subtitles_payload = []
+        t_cursor = 0.0
         for idx, it in enumerate(sorted(images, key=lambda x: x["scene_index"])):
             a = repo.get_asset(it["asset_id"])
             if not a:
@@ -907,21 +930,12 @@ def register_phase9_routes(
                 commercial_ok = False
             scenes_payload.append({
                 "image_path": str(img_path),
-                "duration_s": body.scene_duration_s,
+                "duration_s": eff_scene_dur,
                 "motion": motions[idx % len(motions)],
             })
             cap = (c["storyboard"][idx].get("caption") if idx < len(c["storyboard"]) else None) or c["name"]
-            subtitles_payload.append({"start_s": t_cursor, "end_s": t_cursor + body.scene_duration_s - 0.1, "text": str(cap)})
-            t_cursor += body.scene_duration_s
-        vo_path: Path | None = None
-        if c.get("audio_asset_id"):
-            ar = repo.audio.get_audio_asset(c["audio_asset_id"])
-            if ar:
-                candidate = safe_resolve(cfg.assets_dir, ar["relative_path"])
-                if candidate.exists():
-                    vo_path = candidate
-                    if ar.get("commercial_status") != "allowed":
-                        commercial_ok = False
+            subtitles_payload.append({"start_s": round(t_cursor, 2), "end_s": round(t_cursor + eff_scene_dur - 0.1, 2), "text": str(cap)})
+            t_cursor += eff_scene_dur
         out_dir = cfg.assets_dir / "videos"
         out_dir.mkdir(parents=True, exist_ok=True)
         out_rel = f"videos/campaign_{campaign_id[:8]}_{int(datetime.now(timezone.utc).timestamp())}.mp4"
@@ -1039,6 +1053,13 @@ def register_phase9_routes(
             raise HTTPException(status_code=404, detail="Campaign not found")
         if c.get("cancel_requested"):
             raise HTTPException(status_code=409, detail={"code": "CAMPAIGN_CANCELLED", "message": "Resume campaign before running."})
+        with _ACTIVE_CAMPAIGN_LOCK:
+            existing = _ACTIVE_CAMPAIGN_THREADS.get(campaign_id)
+            if existing is not None and existing.is_alive():
+                raise HTTPException(
+                    status_code=409,
+                    detail={"code": "CAMPAIGN_ALREADY_RUNNING", "message": "A campaign execution is already active."},
+                )
 
         def _worker() -> None:
             try:
@@ -1053,7 +1074,7 @@ def register_phase9_routes(
                 imgs = [i for i in cur["items"] if i["kind"] in ("image", "enhanced_image") and i.get("asset_id")]
                 if len(imgs) < cur["scene_count"]:
                     generate_campaign_scenes(campaign_id, CampaignGenerateScenesRequest())
-                    return  # Scheduler worker transitions campaign to awaiting_human_review when scenes finish
+                    return
                 if any(i["qa_status"] != "passed" for i in imgs):
                     repo.campaigns.update_campaign(campaign_id, {"current_stage": "qa_review", "status": "awaiting_human_review"})
                     return
@@ -1069,9 +1090,15 @@ def register_phase9_routes(
                     repo.campaigns.update_campaign(campaign_id, {"current_stage": "approval", "status": "awaiting_approval"})
             except Exception as exc:
                 repo.campaigns.update_campaign(campaign_id, {"status": "failed", "error_message": str(exc)[:400]})
+            finally:
+                with _ACTIVE_CAMPAIGN_LOCK:
+                    _ACTIVE_CAMPAIGN_THREADS.pop(campaign_id, None)
 
         repo.campaigns.update_campaign(campaign_id, {"status": "running", "error_message": None})
-        threading.Thread(target=_worker, name=f"campaign-auto-{campaign_id[:8]}", daemon=True).start()
+        th = threading.Thread(target=_worker, name=f"campaign-auto-{campaign_id[:8]}", daemon=True)
+        with _ACTIVE_CAMPAIGN_LOCK:
+            _ACTIVE_CAMPAIGN_THREADS[campaign_id] = th
+        th.start()
         return {"campaign_id": campaign_id, "status": "running"}
 
     @app.get("/campaigns/{campaign_id}/export", dependencies=[Depends(require_auth)])
@@ -1128,7 +1155,7 @@ def register_phase9_routes(
         if not ap.exists():
             raise HTTPException(status_code=404, detail={"code": "AUDIO_FILE_MISSING", "message": "Narration audio file missing on disk."})
         live_a_sha = _sha256_file(ap)
-        if a_row.get("sha256") and a_row["sha256"] != "0" * 64 and live_a_sha != a_row["sha256"]:
+        if a_row.get("sha256") and live_a_sha != a_row["sha256"]:
             raise HTTPException(status_code=409, detail={"code": "INTEGRITY_MISMATCH", "message": "SHA-256 mismatch for narration audio."})
         allowed_a = a_row.get("commercial_status") == "allowed"
         if mode == "commercial" and not allowed_a:
@@ -1209,6 +1236,41 @@ def register_phase9_routes(
             if any(i.get("asset_id") == asset_id for i in c["items"])
         ]
         return {"asset_id": asset_id, "characters": chars, "products": prods, "campaigns": camps}
+
+    @app.put("/video/projects/{video_project_id}", dependencies=[Depends(require_auth)])
+    def update_video_project(video_project_id: str, body: UpdateVideoProjectRequest) -> dict[str, Any]:
+        vp = repo.video.get_project(video_project_id)
+        if not vp:
+            raise HTTPException(status_code=404, detail="Video project not found")
+        merged = dict(vp)
+        for k, v in body.model_dump(exclude_none=True).items():
+            merged[k] = v
+        now = datetime.now(timezone.utc).isoformat()
+        with repo._lock, repo.conn:
+            repo.conn.execute(
+                """
+                UPDATE video_projects
+                SET name=?, aspect=?, quality=?, fps=?, scenes_json=?,
+                    voiceover_asset_id=?, bgm_path=?, subtitles_json=?,
+                    version=version+1, updated_at=?
+                WHERE id=?
+                """,
+                (
+                    merged["name"],
+                    merged["aspect"],
+                    merged["quality"],
+                    int(merged["fps"]),
+                    json.dumps(merged.get("scenes") or []),
+                    merged.get("voiceover_asset_id"),
+                    merged.get("bgm_path"),
+                    json.dumps(merged.get("subtitles") or []),
+                    now,
+                    video_project_id,
+                ),
+            )
+        updated = repo.video.get_project(video_project_id)
+        assert updated is not None
+        return updated
 
     @app.delete("/video/projects/{video_project_id}", dependencies=[Depends(require_auth)])
     def delete_video_project(video_project_id: str) -> dict[str, Any]:

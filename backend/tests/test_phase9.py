@@ -217,6 +217,8 @@ def test_phase9_positive_end_to_end_campaign_zip_export(tmp_path: Path, monkeypa
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest_wav = dest_dir / "e2e_narration.wav"
         shutil.copy2(src_wav, dest_wav)
+        import hashlib
+        real_sha = hashlib.sha256(dest_wav.read_bytes()).hexdigest()
         rec = self.repo.audio.create_audio_asset({
             "id": "e2e-audio-1",
             "script_text": text,
@@ -224,7 +226,7 @@ def test_phase9_positive_end_to_end_campaign_zip_export(tmp_path: Path, monkeypa
             "model_id": kwargs.get("model_id", "chatterbox-mtl-v3"),
             "model_revision": "test",
             "relative_path": "audio/e2e_narration.wav",
-            "sha256": "0" * 64,
+            "sha256": real_sha,
             "duration_s": 2.0,
             "sample_rate": 24000,
             "channels": 1,

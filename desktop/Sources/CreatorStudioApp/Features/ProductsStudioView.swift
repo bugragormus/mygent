@@ -168,6 +168,36 @@ public struct ProductsStudioView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .disabled(genPrompt.trimmingCharacters(in: .whitespaces).isEmpty || isWorking)
+
+                                let unattached = vm.assets.filter { a in
+                                    let low = a.relativePath.lowercased()
+                                    return !low.hasSuffix(".wav") && !low.hasSuffix(".mp3") && !low.hasSuffix(".mp4")
+                                        && !p.referenceAssetIDs.contains(a.id)
+                                        && (a.projectID == p.projectID || a.prompt.localizedCaseInsensitiveContains(p.name))
+                                }
+                                if !unattached.isEmpty {
+                                    Text(AppStrings.t("Candidates", tr: "Aday Görseller"))
+                                        .font(AppTypography.metadata).foregroundStyle(theme.textMuted)
+                                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 110, maximum: 150), spacing: Spacing.sm)], spacing: Spacing.sm) {
+                                        ForEach(unattached.prefix(8)) { a in
+                                            VStack(spacing: 4) {
+                                                Group {
+                                                    if let img = vm.thumbnails[a.id] {
+                                                        Image(nsImage: img).resizable().scaledToFill()
+                                                    } else {
+                                                        theme.canvas.task(id: a.id) { await vm.loadThumbnail(for: a.id) }
+                                                    }
+                                                }
+                                                .frame(height: 92).clipped().cornerRadius(Radii.control)
+                                                Button(AppStrings.t("Attach", tr: "Ekle")) {
+                                                    Task { await attachExistingAsset(productID: p.id, assetID: a.id) }
+                                                }
+                                                .buttonStyle(.bordered).controlSize(.small)
+                                            }
+                                            .padding(4).background(theme.elevated).cornerRadius(Radii.panel)
+                                        }
+                                    }
+                                }
                             }
                         }
                         .padding(Spacing.xl)
@@ -277,6 +307,15 @@ public struct ProductsStudioView: View {
                 if let i = products.firstIndex(where: { $0.id == productID }) { products[i] = updated }
             }
             statusMsg = AppStrings.t("Added product photo(s).", tr: "Ürün fotoğrafları eklendi.")
+        } catch { errMsg = error.localizedDescription }
+    }
+
+    private func attachExistingAsset(productID: String, assetID: String) async {
+        do {
+            let data = try await request("POST", path: "products/\(productID)/references", body: ["asset_id": assetID])
+            let updated = try JSONDecoder().decode(ProductRecord.self, from: data)
+            if let i = products.firstIndex(where: { $0.id == productID }) { products[i] = updated }
+            statusMsg = AppStrings.t("Attached candidate as product reference.", tr: "Aday görsel ürün referansı olarak eklendi.")
         } catch { errMsg = error.localizedDescription }
     }
 
