@@ -561,14 +561,33 @@ def create_app(
 
     @app.post("/jobs/generate", dependencies=[Depends(require_auth)], status_code=202)
     def generate(req: GenerationRequest) -> dict[str, Any]:
-        # Auto-resolve character references if character_id is supplied without explicit reference_asset_ids
-        if req.character_id and not req.reference_asset_ids:
-            model = repo.get_model(req.model_id)
+        # Auto-resolve character and locked product references (max 4, product locked refs prioritized)
+        resolved_refs: list[str] = list(req.reference_asset_ids)
+        if req.product_id:
+            product = repo.products.get_product(req.product_id)
+            if not product:
+                raise HTTPException(status_code=404, detail={"code": "PRODUCT_NOT_FOUND", "message": "Product not found."})
+            prod_refs = list(product["locked_reference_ids"] or product["reference_asset_ids"])
+            for rid in prod_refs:
+                if rid not in resolved_refs:
+                    resolved_refs.append(rid)
+        if req.character_id:
             char = repo.get_character(req.character_id)
-            if model and char and char.reference_asset_ids and "image-edit" in model.capabilities:
-                req = req.model_copy(
-                    update={"reference_asset_ids": list(char.reference_asset_ids[:4])}
+            if char:
+                for rid in char.reference_asset_ids:
+                    if rid not in resolved_refs:
+                        resolved_refs.append(rid)
+        if resolved_refs and resolved_refs != list(req.reference_asset_ids):
+            model = repo.get_model(req.model_id)
+            if not model or "image-edit" not in model.capabilities:
+                raise HTTPException(
+                    status_code=400,
+                    detail={
+                        "code": "REFERENCE_MODEL_REQUIRED",
+                        "message": f"Model '{req.model_id}' does not support reference-conditioned generation. Use flux2-klein-4b-q4.",
+                    },
                 )
+            req = req.model_copy(update={"reference_asset_ids": resolved_refs[:4]})
         try:
             job, created = scheduler.enqueue_generation(req)
         except AdmissionError as exc:
@@ -2079,5 +2098,15 @@ def create_app(
                 events.unsubscribe(sub)
 
         return StreamingResponse(gen(), media_type="text/event-stream")
+
+    from studio.api.phase9_routes import register_phase9_routes
+
+    register_phase9_routes(
+        app,
+        cfg=cfg,
+        repo=repo,
+        scheduler=scheduler,
+        require_auth=require_auth,
+    )
 
     return app

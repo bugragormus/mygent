@@ -486,6 +486,76 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         """,
     ),
+    (
+        11,
+        """
+        CREATE TABLE IF NOT EXISTS products (
+            id TEXT PRIMARY KEY,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT '',
+            brand_name TEXT NOT NULL DEFAULT '',
+            reference_asset_ids_json TEXT NOT NULL DEFAULT '[]',
+            locked_reference_ids_json TEXT NOT NULL DEFAULT '[]',
+            is_locked INTEGER NOT NULL DEFAULT 0,
+            is_synthetic INTEGER NOT NULL DEFAULT 0,
+            commercial_status TEXT NOT NULL DEFAULT 'restricted',
+            schema_version INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS campaigns (
+            id TEXT PRIMARY KEY,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            template_id TEXT NOT NULL DEFAULT 'tpl-unified-media-campaign',
+            name TEXT NOT NULL,
+            brief TEXT NOT NULL,
+            language TEXT NOT NULL DEFAULT 'tr',
+            aspect TEXT NOT NULL DEFAULT '9:16',
+            scene_count INTEGER NOT NULL DEFAULT 3,
+            character_id TEXT REFERENCES characters(id) ON DELETE SET NULL,
+            product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+            voice_profile_id TEXT REFERENCES voice_profiles(id) ON DELETE SET NULL,
+            status TEXT NOT NULL DEFAULT 'draft',
+            current_stage TEXT NOT NULL DEFAULT 'brief',
+            storyboard_json TEXT NOT NULL DEFAULT '[]',
+            ad_copy TEXT NOT NULL DEFAULT '',
+            narration_script TEXT NOT NULL DEFAULT '',
+            video_project_id TEXT REFERENCES video_projects(id) ON DELETE SET NULL,
+            video_render_id TEXT REFERENCES video_renders(id) ON DELETE SET NULL,
+            audio_asset_id TEXT,
+            subtitles_json TEXT NOT NULL DEFAULT '[]',
+            approval_state_json TEXT NOT NULL DEFAULT '{}',
+            package_path TEXT,
+            package_sha256 TEXT,
+            error_message TEXT,
+            schema_version INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS campaign_items (
+            id TEXT PRIMARY KEY,
+            campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+            scene_index INTEGER NOT NULL DEFAULT 0,
+            kind TEXT NOT NULL,
+            asset_id TEXT,
+            prompt TEXT NOT NULL DEFAULT '',
+            qa_status TEXT NOT NULL DEFAULT 'pending',
+            qa_summary TEXT NOT NULL DEFAULT '',
+            approved INTEGER NOT NULL DEFAULT 0,
+            commercial_allowed INTEGER NOT NULL DEFAULT 0,
+            metadata_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_campaign_items_campaign ON campaign_items(campaign_id, scene_index);
+        CREATE INDEX IF NOT EXISTS idx_products_project ON products(project_id);
+        CREATE INDEX IF NOT EXISTS idx_campaigns_project ON campaigns(project_id);
+        """,
+    ),
 ]
 
 
@@ -519,4 +589,14 @@ def migrate(conn: sqlite3.Connection) -> int:
                     (version,),
                 )
             current = version
+    # Idempotent column additions on existing characters table (Phase 9)
+    char_cols = {r["name"] for r in conn.execute("PRAGMA table_info(characters)").fetchall()}
+    for col, col_type in (
+        ("project_id", "TEXT"),
+        ("voice_profile_id", "TEXT"),
+        ("primary_reference_id", "TEXT"),
+    ):
+        if col not in char_cols:
+            with conn:
+                conn.execute(f"ALTER TABLE characters ADD COLUMN {col} {col_type}")
     return current

@@ -22,8 +22,15 @@ public struct EnhancementStudioView: View {
         self.vm = vm
     }
 
+    private var imageAssets: [AssetRecord] {
+        vm.assets.filter { a in
+            let p = a.relativePath.lowercased()
+            return !p.hasSuffix(".wav") && !p.hasSuffix(".mp3") && !p.hasSuffix(".mp4")
+        }
+    }
+
     private var selectedAsset: AssetRecord? {
-        vm.assets.first(where: { $0.id == vm.selectedAssetID }) ?? vm.assets.first
+        imageAssets.first(where: { $0.id == vm.selectedAssetID }) ?? imageAssets.first
     }
 
     public var body: some View {
@@ -38,8 +45,8 @@ public struct EnhancementStudioView: View {
             }
 
             HSplitView {
-                // Left: Source Asset Picker
-                List(vm.assets, selection: $vm.selectedAssetID) { asset in
+                // Left: Source Asset Picker (images only)
+                List(imageAssets, selection: $vm.selectedAssetID) { asset in
                     HStack(spacing: Spacing.sm) {
                         if let img = vm.thumbnails[asset.id] {
                             Image(nsImage: img).resizable().scaledToFill().frame(width: 40, height: 40).clipped().cornerRadius(4)

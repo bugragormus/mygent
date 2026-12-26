@@ -131,6 +131,7 @@ class GenerationRequest(BaseModel):
     seed: int = Field(default=42, ge=0, le=2**31 - 1)
     project_id: str | None = None
     character_id: str | None = None
+    product_id: str | None = None
     workflow_run_id: str | None = None
     source_asset_id: str | None = None
     reference_asset_ids: list[str] = Field(default_factory=list, max_length=4)
@@ -176,6 +177,7 @@ class Asset(BaseModel):
     id: str = Field(default_factory=new_id)
     project_id: str | None = None
     character_id: str | None = None
+    product_id: str | None = None
     job_id: str | None = None
     parent_ids: list[str] = Field(default_factory=list)
     relative_path: str
@@ -222,6 +224,7 @@ class WorkflowRun(BaseModel):
     id: str = Field(default_factory=new_id)
     project_id: str | None = None
     character_id: str | None = None
+    product_id: str | None = None
     brief: str
     status: str = "planned"
     retry_count: int = 0

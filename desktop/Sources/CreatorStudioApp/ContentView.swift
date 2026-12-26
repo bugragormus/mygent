@@ -5,18 +5,21 @@ import UniformTypeIdentifiers
 public enum SidebarSection: String, CaseIterable, Identifiable {
     case overview
     case projects
+    case campaigns
     case characters
+    case products
+    case assets
+    // Advanced / Tools
     case studio
     case production
-    case agents
-    case workflows
     case enhancement
     case audio
     case video
-    case datasets
     case quality
+    case agents
+    case workflows
+    case datasets
     case models
-    case assets
     case setup
     case settings
 
@@ -24,11 +27,14 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .overview: return AppStrings.t("Overview", tr: "Genel Bakış")
+        case .overview: return AppStrings.t("Home", tr: "Ana Sayfa")
         case .projects: return AppStrings.t("Projects", tr: "Projeler")
+        case .campaigns: return AppStrings.t("Campaigns", tr: "Kampanyalar")
         case .characters: return AppStrings.t("Characters", tr: "Karakterler")
+        case .products: return AppStrings.t("Products", tr: "Ürünler")
+        case .assets: return AppStrings.t("Library", tr: "Kütüphane")
         case .studio: return AppStrings.t("Image Studio", tr: "Görsel Stüdyosu")
-        case .production: return AppStrings.t("Production", tr: "Üretim")
+        case .production: return AppStrings.t("Legacy Production", tr: "Eski Üretim")
         case .agents: return AppStrings.t("Agent Studio", tr: "Ajan Stüdyosu")
         case .workflows: return AppStrings.t("Workflows", tr: "İş Akışları")
         case .enhancement: return AppStrings.t("Enhancement", tr: "İyileştirme")
@@ -37,7 +43,6 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
         case .datasets: return AppStrings.t("Datasets & LoRA", tr: "Veri Seti & LoRA")
         case .quality: return AppStrings.t("Quality Lab", tr: "Kalite Lab")
         case .models: return AppStrings.t("Model Hub", tr: "Model Merkezi")
-        case .assets: return AppStrings.t("Assets", tr: "Görseller")
         case .setup: return AppStrings.t("Runtime Setup", tr: "Kurulum")
         case .settings: return AppStrings.t("Settings", tr: "Ayarlar")
         }
@@ -45,9 +50,12 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .overview: return "gauge.with.dots.needle.33percent"
+        case .overview: return "house"
         case .projects: return "folder"
+        case .campaigns: return "rectangle.stack.badge.play"
         case .characters: return "person.crop.rectangle"
+        case .products: return "cube.box"
+        case .assets: return "square.grid.2x2"
         case .studio: return "photo.badge.plus"
         case .production: return "list.bullet.rectangle"
         case .agents: return "person.3"
@@ -58,7 +66,6 @@ public enum SidebarSection: String, CaseIterable, Identifiable {
         case .datasets: return "folder.badge.person.crop"
         case .quality: return "checkmark.seal"
         case .models: return "shippingbox"
-        case .assets: return "square.grid.2x2"
         case .setup: return "wrench.and.screwdriver"
         case .settings: return "gearshape"
         }
@@ -106,27 +113,24 @@ public struct ContentView: View {
         let _ = { AppStrings.overrideLanguage = AppLanguage(rawValue: languageRaw) ?? .system }()
         NavigationSplitView {
             List(selection: $selection) {
-                Section(AppStrings.t("Workspace", tr: "Çalışma Alanı")) {
+                Section(AppStrings.t("Creative", tr: "Yaratıcı")) {
                     sidebarRow(.overview)
                     sidebarRow(.projects)
+                    sidebarRow(.campaigns)
                     sidebarRow(.characters)
+                    sidebarRow(.products)
+                    sidebarRow(.assets)
                 }
-                Section(AppStrings.t("Create", tr: "Üretim")) {
+                Section(AppStrings.t("Advanced Studios", tr: "Gelişmiş Stüdyolar")) {
                     sidebarRow(.studio)
-                    sidebarRow(.production)
-                }
-                Section(AppStrings.t("Intelligence", tr: "Zeka")) {
-                    sidebarRow(.agents)
-                    sidebarRow(.workflows)
                     sidebarRow(.enhancement)
                     sidebarRow(.audio)
                     sidebarRow(.video)
-                    sidebarRow(.datasets)
                     sidebarRow(.quality)
+                    sidebarRow(.agents)
+                    sidebarRow(.workflows)
+                    sidebarRow(.datasets)
                     sidebarRow(.models)
-                }
-                Section(AppStrings.t("Library", tr: "Kütüphane")) {
-                    sidebarRow(.assets)
                 }
                 Section {
                     sidebarRow(.setup)
@@ -227,8 +231,12 @@ public struct ContentView: View {
             OverviewWorkspaceView(vm: vm) { selection = $0 }
         case .projects:
             ProjectsWorkspaceView(vm: vm)
+        case .campaigns:
+            CampaignsStudioView(vm: vm)
         case .characters:
             charactersView
+        case .products:
+            ProductsStudioView(vm: vm)
         case .studio:
             imageStudioView
         case .production:

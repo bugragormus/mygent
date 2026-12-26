@@ -17,6 +17,8 @@ public struct VideoStudioView: View {
     @State private var isWorking: Bool = false
     @State private var statusMsg: String?
     @State private var errMsg: String?
+    @State private var cachedVideoPlayer: AVPlayer?
+    @State private var cachedVideoRenderID: String?
 
     private let aspects = ["9:16", "1:1", "16:9"]
     private let qualities = ["720p", "1080p"]
@@ -29,7 +31,7 @@ public struct VideoStudioView: View {
         VStack(spacing: 0) {
             WorkspaceHeader(
                 AppStrings.t("Video Studio", tr: "Video Stüdyosu"),
-                subtitle: AppStrings.t("Deterministic FFmpeg 9.1 assembly (Ken Burns, VO/BGM mix, UTF-8 SRT subtitles)", tr: "Deterministik FFmpeg 9.1 kurgu (Ken Burns, ses miksajı, UTF-8 SRT altyazı)")
+                subtitle: AppStrings.t("Deterministic LGPL FFmpeg 7.1.1 VideoToolbox assembly (Ken Burns, VO/BGM mix, UTF-8 SRT subtitles)", tr: "Deterministik LGPL FFmpeg 7.1.1 VideoToolbox kurgu (Ken Burns, ses miksajı, UTF-8 SRT altyazı)")
             ) {
                 if isWorking { ProgressView().controlSize(.small) }
                 StatusBadge(AppStrings.t("DETERMINISTIC", tr: "DETERMİNİSTİK"), tone: .accent)
@@ -88,11 +90,19 @@ public struct VideoStudioView: View {
                 // Center: Native AVKit player preview & render controls
                 VStack(spacing: Spacing.md) {
                     if let render = renders.first(where: { $0.id == selectedRenderID }) ?? renders.first(where: { $0.videoProjectID == selectedProjectID }) {
-                        if let url = URL(string: "\(vm.serverURL)/video/renders/\(render.id)/export?mode=internal") {
-                            VideoPlayer(player: AVPlayer(url: url))
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(Color.black)
-                                .cornerRadius(Radii.preview)
+                        Group {
+                            if let player = cachedVideoPlayer, cachedVideoRenderID == render.id {
+                                VideoPlayer(player: player)
+                            } else {
+                                ProgressView(AppStrings.t("Loading authenticated video…", tr: "Video yükleniyor…"))
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.black)
+                        .cornerRadius(Radii.preview)
+                        .task(id: render.id) {
+                            await loadAuthenticatedVideo(renderID: render.id)
                         }
                         HStack {
                             Text("\(render.width)×\(render.height) · \(String(format: "%.2f", render.durationS))s · \(render.videoCodec) · \(render.audioCodec ?? "no audio")")
@@ -180,6 +190,28 @@ public struct VideoStudioView: View {
             renders.insert(r, at: 0)
             selectedRenderID = r.id
             statusMsg = "Rendered \(r.width)×\(r.height) MP4 in \(String(format: "%.1f", r.renderS))s"
+        } catch {
+            errMsg = error.localizedDescription
+        }
+    }
+
+    private func loadAuthenticatedVideo(renderID: String) async {
+        guard let base = URL(string: vm.serverURL) else { return }
+        do {
+            var req = URLRequest(url: base.appendingPathComponent("video/renders/\(renderID)/export"))
+            var comps = URLComponents(url: req.url!, resolvingAgainstBaseURL: false)
+            comps?.queryItems = [URLQueryItem(name: "mode", value: "internal")]
+            req.url = comps?.url
+            req.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                errMsg = "Video load failed (HTTP \(http.statusCode))"
+                return
+            }
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("mygent_render_\(renderID).mp4")
+            try data.write(to: tmp, options: .atomic)
+            cachedVideoPlayer = AVPlayer(url: tmp)
+            cachedVideoRenderID = renderID
         } catch {
             errMsg = error.localizedDescription
         }

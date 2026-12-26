@@ -26,8 +26,10 @@ from studio.domain.models import (
 from studio.storage.agents_store import AgentStore
 from studio.storage.audio_store import AudioStore
 from studio.storage.db import connect, migrate
+from studio.storage.campaigns_store import CampaignStore
 from studio.storage.graphs_store import GraphStore
 from studio.storage.lora_dataset_store import LoraDatasetStore
+from studio.storage.products_store import ProductStore
 from studio.storage.projects_store import ProjectStore
 from studio.storage.video_store import VideoStore
 
@@ -205,6 +207,8 @@ class Repository:
         self.audio.seed_default_profiles()
         self.lora = LoraDatasetStore(self.conn, self._lock)
         self.video = VideoStore(self.conn, self._lock)
+        self.products = ProductStore(self.conn, self._lock)
+        self.campaigns = CampaignStore(self.conn, self._lock)
 
     def close(self) -> None:
         with self._lock:
