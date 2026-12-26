@@ -45,12 +45,16 @@ DEFAULT_CHARACTER_REF_VIEWS = [
     "back view close-up portrait showing hair and head silhouette, clean neutral background",
     "three-quarter left close-up portrait, soft studio lighting, neutral background",
     "three-quarter right close-up portrait, soft studio lighting, neutral background",
-    "waist-up medium shot facing front, casual neutral outfit, soft daylight, clean background",
-    "waist-up medium shot left profile, casual neutral outfit, soft daylight, clean background",
-    "waist-up medium shot right profile, casual neutral outfit, soft daylight, clean background",
-    "waist-up medium shot from behind, casual neutral outfit, soft daylight, clean background",
-    "waist-up medium shot three-quarter left, casual neutral outfit, soft daylight, clean background",
-    "waist-up medium shot three-quarter right, casual neutral outfit, soft daylight, clean background",
+    "MEDIUM WAIST-UP SHOT camera pulled back showing head, torso, arms and hands facing front, casual neutral outfit, soft daylight, clean background",
+    "MEDIUM WAIST-UP SHOT camera pulled back showing torso and arms, left profile, casual neutral outfit, soft daylight, clean background",
+    "MEDIUM WAIST-UP SHOT camera pulled back showing torso and arms, right profile, casual neutral outfit, soft daylight, clean background",
+    "MEDIUM WAIST-UP SHOT camera pulled back showing torso from behind, casual neutral outfit, soft daylight, clean background",
+    "MEDIUM WAIST-UP SHOT camera pulled back, three-quarter left, casual neutral outfit, soft daylight, clean background",
+    "MEDIUM WAIST-UP SHOT camera pulled back, three-quarter right, casual neutral outfit, soft daylight, clean background",
+    "WIDE FULL-BODY STANDING SHOT from head to shoes, camera far back, generous headroom and floor visible, facing front, casual neutral outfit and simple sneakers, clean studio backdrop",
+    "WIDE FULL-BODY STANDING SHOT from head to shoes, camera far back, floor visible, left profile, casual neutral outfit and simple sneakers, clean studio backdrop",
+    "WIDE FULL-BODY STANDING SHOT from head to shoes, camera far back, floor visible, right profile, casual neutral outfit and simple sneakers, clean studio backdrop",
+    "WIDE FULL-BODY STANDING SHOT from head to shoes, camera far back, floor visible, back view, casual neutral outfit and simple sneakers, clean studio backdrop",
 ]
 
 
@@ -333,13 +337,19 @@ def register_phase9_routes(
             )
         primary = char.reference_asset_ids[0]
         jobs: list[dict[str, Any]] = []
-        for idx, view_desc in enumerate(body.views[:12]):
-            full_prompt = f"Same fictional person ({char.appearance}), {view_desc}. {char.style}".strip()
+        for idx, view_desc in enumerate(body.views[:16]):
+            low_v = view_desc.lower()
+            is_wide = any(k in low_v for k in ("full-body", "full body", "waist-up", "medium shot", "standing shot"))
+            gen_w, gen_h = (512, 896) if is_wide else (body.width, body.height)
+            if is_wide:
+                full_prompt = f"{view_desc}. Depict the same fictional person ({char.appearance}). {char.style}".strip()
+            else:
+                full_prompt = f"Same fictional person ({char.appearance}), {view_desc}. {char.style}".strip()
             req = GenerationRequest(
                 model_id=body.model_id,
                 prompt=full_prompt,
-                width=body.width,
-                height=body.height,
+                width=gen_w,
+                height=gen_h,
                 steps=body.steps,
                 seed=body.seed + idx,
                 character_id=character_id,
@@ -613,7 +623,9 @@ def register_phase9_routes(
             f"Product: {prod['name'] + ' - ' + prod['description'] if prod else 'none'}\n"
             f"Character: {char.name + ' - ' + char.appearance if char else 'none'}\n"
             "IMPORTANT: Do NOT use a plain white studio background or copy an isolated packshot background. "
-            "Every single scene must depict a distinct, realistic, editorial real-world environment with natural lighting and cohesive mood.\n"
+            "Every single scene must depict a distinct, realistic, editorial real-world environment with natural lighting and cohesive mood. "
+            "Respect physical product reality: NEVER pour, drink, or mix non-beverage products (perfume, skincare, cosmetics, electronics, lamps) into cups, mugs, glasses, or food. "
+            "For perfume/fragrance, show the bottle held gently, sprayed lightly in the air/wrist, or resting elegantly on stone/wood/fabric.\n"
             "Return STRICT JSON with keys: scenes (list of {scene_index, visual_prompt, caption}), ad_copy, narration_script."
         )
         model = repo.get_model(body.model_id)

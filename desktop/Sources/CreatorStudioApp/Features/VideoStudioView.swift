@@ -73,7 +73,7 @@ public struct VideoStudioView: View {
         VStack(spacing: 0) {
             WorkspaceHeader(
                 AppStrings.t("Video Studio", tr: "Video Stüdyosu"),
-                subtitle: AppStrings.t("Deterministic LGPL FFmpeg 7.1.1 VideoToolbox assembly (Ken Burns, VO/BGM mix, UTF-8 SRT subtitles)", tr: "Deterministik LGPL FFmpeg 7.1.1 VideoToolbox kurgu (Ken Burns, ses miksajı, UTF-8 SRT altyazı)")
+                subtitle: AppStrings.t("Motion slideshow assembly via LGPL FFmpeg (smooth pan/zoom, VO/BGM mix, UTF-8 SRT — not generative video)", tr: "LGPL FFmpeg ile hareketli slayt kurgusu (titreşimsiz pan/zoom, ses miksajı, UTF-8 SRT — üretken video değildir)")
             ) {
                 Picker("", selection: $centerTab) {
                     ForEach(CenterTab.allCases) { t in Text(t.label).tag(t) }

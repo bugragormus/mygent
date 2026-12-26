@@ -267,9 +267,15 @@ public struct ContentView: View {
     }
 
     private func sidebarRow(_ section: SidebarSection) -> some View {
-        Label(section.title, systemImage: section.symbol)
-            .font(AppTypography.body)
-            .tag(section)
+        HStack(spacing: 8) {
+            Image(systemName: section.symbol)
+                .font(.system(size: 13))
+                .frame(width: 18, alignment: .center)
+            Text(section.title)
+                .font(AppTypography.body)
+                .lineLimit(1)
+        }
+        .tag(section)
     }
 
     @ViewBuilder
@@ -863,7 +869,8 @@ public struct ContentView: View {
                                         Picker("", selection: $refPreset) {
                                             Text(AppStrings.t("Portraits (5)", tr: "Portreler (5)")).tag("portraits")
                                             Text(AppStrings.t("Waist-up (6)", tr: "Bel Üstü (6)")).tag("medium")
-                                            Text(AppStrings.t("Full Set (11)", tr: "Tam Set (11)")).tag("full")
+                                            Text(AppStrings.t("Full Body (4)", tr: "Tam Boy (4)")).tag("fullbody")
+                                            Text(AppStrings.t("Full Set (15)", tr: "Tam Set (15)")).tag("full")
                                         }
                                         .labelsHidden()
                                         .frame(width: 118)
@@ -1197,17 +1204,24 @@ public struct ContentView: View {
             "three-quarter right close-up portrait, soft studio lighting, neutral background",
         ]
         let medium = [
-            "waist-up medium shot facing front, casual neutral outfit, soft daylight, clean background",
-            "waist-up medium shot left profile, casual neutral outfit, soft daylight, clean background",
-            "waist-up medium shot right profile, casual neutral outfit, soft daylight, clean background",
-            "waist-up medium shot from behind, casual neutral outfit, soft daylight, clean background",
-            "waist-up medium shot three-quarter left, casual neutral outfit, soft daylight, clean background",
-            "waist-up medium shot three-quarter right, casual neutral outfit, soft daylight, clean background",
+            "MEDIUM WAIST-UP SHOT camera pulled back showing head, torso, arms and hands facing front, casual neutral outfit, soft daylight, clean background",
+            "MEDIUM WAIST-UP SHOT camera pulled back showing torso and arms, left profile, casual neutral outfit, soft daylight, clean background",
+            "MEDIUM WAIST-UP SHOT camera pulled back showing torso and arms, right profile, casual neutral outfit, soft daylight, clean background",
+            "MEDIUM WAIST-UP SHOT camera pulled back showing torso from behind, casual neutral outfit, soft daylight, clean background",
+            "MEDIUM WAIST-UP SHOT camera pulled back, three-quarter left, casual neutral outfit, soft daylight, clean background",
+            "MEDIUM WAIST-UP SHOT camera pulled back, three-quarter right, casual neutral outfit, soft daylight, clean background",
+        ]
+        let fullBody = [
+            "WIDE FULL-BODY STANDING SHOT from head to shoes, camera far back, generous headroom and floor visible, facing front, casual neutral outfit and simple sneakers, clean studio backdrop",
+            "WIDE FULL-BODY STANDING SHOT from head to shoes, camera far back, floor visible, left profile, casual neutral outfit and simple sneakers, clean studio backdrop",
+            "WIDE FULL-BODY STANDING SHOT from head to shoes, camera far back, floor visible, right profile, casual neutral outfit and simple sneakers, clean studio backdrop",
+            "WIDE FULL-BODY STANDING SHOT from head to shoes, camera far back, floor visible, back view, casual neutral outfit and simple sneakers, clean studio backdrop",
         ]
         switch preset {
         case "portraits": return portraits
         case "medium": return medium
-        default: return portraits + medium
+        case "fullbody": return fullBody
+        default: return portraits + medium + fullBody
         }
     }
 

@@ -171,9 +171,13 @@ public struct ProductsStudioView: View {
 
                                 let unattached = vm.assets.filter { a in
                                     let low = a.relativePath.lowercased()
-                                    return !low.hasSuffix(".wav") && !low.hasSuffix(".mp3") && !low.hasSuffix(".mp4")
+                                    let isImage = !low.hasSuffix(".wav") && !low.hasSuffix(".mp3") && !low.hasSuffix(".mp4")
+                                    let sameNonNilProject = (p.projectID != nil && a.projectID == p.projectID)
+                                    let promptMatchesName = !p.name.trimmingCharacters(in: .whitespaces).isEmpty
+                                        && a.prompt.localizedCaseInsensitiveContains(p.name)
+                                    return isImage
                                         && !p.referenceAssetIDs.contains(a.id)
-                                        && (a.projectID == p.projectID || a.prompt.localizedCaseInsensitiveContains(p.name))
+                                        && (sameNonNilProject || promptMatchesName)
                                 }
                                 if !unattached.isEmpty {
                                     Text(AppStrings.t("Candidates", tr: "Aday Görseller"))

@@ -430,7 +430,7 @@ public struct CampaignsStudioView: View {
             // Video Preview + Copy & Narration
             if let rid = c.videoRenderID {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(AppStrings.t("Final Video", tr: "Hazır Video"))
+                    Text(AppStrings.t("Motion Slideshow Video (FFmpeg)", tr: "Hareketli Kurgu Videosu (Slayt · FFmpeg)"))
                         .font(.system(size: 15, weight: .semibold))
                     Group {
                         if let player = cachedPlayer, cachedRenderID == rid {
@@ -645,6 +645,10 @@ public struct CampaignsStudioView: View {
                 .cornerRadius(10)
 
                 StatusBadge(friendlyQA(item.qaStatus), tone: qaTone(item.qaStatus))
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 1)
+                    .background(theme.surface.opacity(0.92))
+                    .cornerRadius(6)
                     .padding(8)
             }
 

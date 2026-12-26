@@ -305,6 +305,12 @@ public struct AudioStudioView: View {
                                 Slider(value: $kokoroSpeed, in: 0.5...2.0, step: 0.05)
                             }
                         } else {
+                            Text(AppStrings.t(
+                                "Note: Chatterbox uses one default voice unless a reference WAV is attached. For distinct voices right now, use Kokoro presets (EN) or attach a reference WAV.",
+                                tr: "Not: Referans WAV eklenmediğinde Chatterbox tek varsayılan ses kullanır. Farklı sesler için EN'de Kokoro hazır seslerini seçin veya referans WAV ekleyin."
+                            ))
+                            .font(AppTypography.metadata)
+                            .foregroundStyle(theme.warning)
                             VStack(alignment: .leading) {
                                 Text(String(format: "Exaggeration: %.2f", exaggeration)).font(AppTypography.mono)
                                 Slider(value: $exaggeration, in: 0.0...1.0, step: 0.05)

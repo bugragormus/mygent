@@ -166,20 +166,26 @@ def render_ken_burns_clip(
     motion: str = "zoom_in",
     cancel_event: threading.Event | None = None,
 ) -> Path:
-    """Render one still image into an H.264 MP4 clip with deterministic Ken Burns pan/zoom."""
+    """Render one still image into an H.264 MP4 clip with smooth, jitter-free Ken Burns pan/zoom.
+
+    Supersamples 2x before FFmpeg's `zoompan` filter to avoid integer pixel-rounding shake,
+    then downscales cleanly with lanczos to the target output dimensions.
+    """
     frames = max(1, int(round(duration_s * fps)))
+    ss_w, ss_h = width * 2, height * 2
     if motion == "zoom_out":
-        zp = f"zoompan=z='if(lte(on,1),1.12,max(1.0,zoom-0.12/{frames}))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={fps}"
+        zp = f"zoompan=z='if(lte(on,1),1.10,max(1.0,zoom-0.10/{frames}))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={ss_w}x{ss_h}:fps={fps}"
     elif motion == "pan_right":
-        zp = f"zoompan=z='1.10':x='(iw-iw/zoom)*on/{frames}':y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={fps}"
+        zp = f"zoompan=z='1.08':x='(iw-iw/zoom)*on/{frames}':y='ih/2-(ih/zoom/2)':d={frames}:s={ss_w}x{ss_h}:fps={fps}"
     elif motion == "static":
-        zp = f"zoompan=z='1.0':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={fps}"
+        zp = f"zoompan=z='1.0':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={ss_w}x{ss_h}:fps={fps}"
     else:  # zoom_in
-        zp = f"zoompan=z='min(zoom+0.12/{frames},1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={fps}"
+        zp = f"zoompan=z='min(zoom+0.10/{frames},1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={ss_w}x{ss_h}:fps={fps}"
 
     vf = (
-        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
-        f"crop={width}:{height},{zp},format=yuv420p"
+        f"scale={ss_w}:{ss_h}:force_original_aspect_ratio=increase:flags=lanczos,"
+        f"crop={ss_w}:{ss_h},{zp},"
+        f"scale={width}:{height}:flags=lanczos,format=yuv420p"
     )
     tmp = out_path.with_suffix(".tmp.mp4")
     out_path.parent.mkdir(parents=True, exist_ok=True)
