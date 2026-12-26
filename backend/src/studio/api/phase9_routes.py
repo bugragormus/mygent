@@ -39,14 +39,23 @@ class ApproveIdentityRequest(BaseModel):
     asset_id: str
 
 
+DEFAULT_CHARACTER_REF_VIEWS = [
+    "left profile close-up portrait, soft natural light, clean neutral background",
+    "right profile close-up portrait, soft natural light, clean neutral background",
+    "back view close-up portrait showing hair and head silhouette, clean neutral background",
+    "three-quarter left close-up portrait, soft studio lighting, neutral background",
+    "three-quarter right close-up portrait, soft studio lighting, neutral background",
+    "waist-up medium shot facing front, casual neutral outfit, soft daylight, clean background",
+    "waist-up medium shot left profile, casual neutral outfit, soft daylight, clean background",
+    "waist-up medium shot right profile, casual neutral outfit, soft daylight, clean background",
+    "waist-up medium shot from behind, casual neutral outfit, soft daylight, clean background",
+    "waist-up medium shot three-quarter left, casual neutral outfit, soft daylight, clean background",
+    "waist-up medium shot three-quarter right, casual neutral outfit, soft daylight, clean background",
+]
+
+
 class GenerateReferencesRequest(BaseModel):
-    views: list[str] = Field(
-        default_factory=lambda: [
-            "three-quarter portrait, soft studio lighting, neutral background",
-            "side profile portrait, soft natural light, clean background",
-            "medium shot, casual neutral outfit, soft daylight",
-        ]
-    )
+    views: list[str] = Field(default_factory=lambda: list(DEFAULT_CHARACTER_REF_VIEWS))
     model_id: str = "flux2-klein-4b-q4"
     width: int = Field(default=512, ge=256, le=1024)
     height: int = Field(default=512, ge=256, le=1024)
@@ -324,7 +333,7 @@ def register_phase9_routes(
             )
         primary = char.reference_asset_ids[0]
         jobs: list[dict[str, Any]] = []
-        for idx, view_desc in enumerate(body.views[:4]):
+        for idx, view_desc in enumerate(body.views[:12]):
             full_prompt = f"Same fictional person ({char.appearance}), {view_desc}. {char.style}".strip()
             req = GenerationRequest(
                 model_id=body.model_id,
@@ -379,6 +388,19 @@ def register_phase9_routes(
             )
         assert updated is not None
         return updated.model_dump(mode="json")
+
+    @app.get("/characters/{character_id}/voice", dependencies=[Depends(require_auth)])
+    def get_character_voice_binding(character_id: str) -> dict[str, Any]:
+        char = repo.get_character(character_id)
+        if not char:
+            raise HTTPException(status_code=404, detail="Character not found")
+        row = repo.conn.execute(
+            "SELECT voice_profile_id FROM characters WHERE id=?",
+            (character_id,),
+        ).fetchone()
+        vid = row["voice_profile_id"] if row else None
+        prof = repo.audio.get_voice_profile(vid) if vid else None
+        return {"character_id": character_id, "voice_profile_id": vid, "voice_profile": prof}
 
     @app.put("/characters/{character_id}/voice", dependencies=[Depends(require_auth)])
     def assign_character_voice(character_id: str, body: AssignVoiceRequest) -> dict[str, Any]:
@@ -590,7 +612,9 @@ def register_phase9_routes(
             f"Brief: {c['brief']}\n"
             f"Product: {prod['name'] + ' - ' + prod['description'] if prod else 'none'}\n"
             f"Character: {char.name + ' - ' + char.appearance if char else 'none'}\n"
-            f"Return STRICT JSON with keys: scenes (list of {{scene_index, visual_prompt, caption}}), ad_copy, narration_script."
+            "IMPORTANT: Do NOT use a plain white studio background or copy an isolated packshot background. "
+            "Every single scene must depict a distinct, realistic, editorial real-world environment with natural lighting and cohesive mood.\n"
+            "Return STRICT JSON with keys: scenes (list of {scene_index, visual_prompt, caption}), ad_copy, narration_script."
         )
         model = repo.get_model(body.model_id)
         if not model:
@@ -1011,6 +1035,21 @@ def register_phase9_routes(
             cap = (c["storyboard"][idx].get("caption") if idx < len(c["storyboard"]) else None) or c["name"]
             subtitles_payload.append({"start_s": round(t_cursor, 2), "end_s": round(t_cursor + eff_scene_dur - 0.1, 2), "text": str(cap)})
             t_cursor += eff_scene_dur
+        # Build narration-synced SRT cues so on-screen text matches spoken narration.
+        import re as _re
+        narration_text = (c.get("narration_script") or "").strip()
+        if narration_text and vo_duration_s > 0.0:
+            raw_sents = [s.strip() for s in _re.split(r"(?<=[.!?…])\s+", narration_text) if s.strip()]
+            if not raw_sents:
+                raw_sents = [narration_text]
+            total_chars = max(1, sum(len(s) for s in raw_sents))
+            subtitles_payload = []
+            sc_cur = 0.0
+            for si, sent in enumerate(raw_sents):
+                share = vo_duration_s * (len(sent) / total_chars)
+                end_t = vo_duration_s if si == len(raw_sents) - 1 else min(vo_duration_s, sc_cur + max(0.8, share))
+                subtitles_payload.append({"start_s": round(sc_cur, 2), "end_s": round(max(sc_cur + 0.5, end_t - 0.05), 2), "text": sent})
+                sc_cur = end_t
         out_dir = cfg.assets_dir / "videos"
         out_dir.mkdir(parents=True, exist_ok=True)
         out_rel = f"videos/campaign_{campaign_id[:8]}_{int(datetime.now(timezone.utc).timestamp())}.mp4"

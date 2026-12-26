@@ -93,6 +93,13 @@ public struct ContentView: View {
     @State private var showAssetRefPicker: Bool = false
     @State private var isRefDropTargeted: Bool = false
     @State private var isAssetDropTargeted: Bool = false
+    @State private var refPreset: String = "full"
+    @State private var activeRefJobIDs: [String] = []
+    @State private var activeRefCharID: String?
+    @State private var refStatusText: String?
+    @State private var availableVoices: [VoiceProfileDTO] = []
+    @State private var assignedVoiceID: String = ""
+    @State private var voiceStatusText: String?
     @State private var showAdvancedStudios: Bool = false
     @State private var editCharName: String = ""
     @State private var editCharAppearance: String = ""
@@ -314,6 +321,15 @@ public struct ContentView: View {
                 AppStrings.t("Image Studio", tr: "Görsel Stüdyosu"),
                 subtitle: AppStrings.t("Generate and edit images locally on Apple Silicon", tr: "Apple Silicon üzerinde yerel görsel üretimi ve düzenleme")
             ) {
+                if let selID = vm.selectedAssetID,
+                   let selAsset = vm.assets.first(where: { $0.id == selID }) {
+                    Button(role: .destructive) {
+                        pendingDeleteAsset = selAsset
+                    } label: {
+                        Label(AppStrings.t("Delete Permanently", tr: "Kalıcı Sil"), systemImage: "trash")
+                    }
+                    .buttonStyle(.bordered)
+                }
                 Button(fitZoom ? "100%" : AppStrings.t("Fit", tr: "Sığdır")) { fitZoom.toggle() }
                     .buttonStyle(.bordered)
             }
@@ -359,6 +375,13 @@ public struct ContentView: View {
                                     .onTapGesture {
                                         vm.selectedAssetID = a.id
                                         Task { await vm.loadPreview(for: a.id) }
+                                    }
+                                    .contextMenu {
+                                        Button(role: .destructive) {
+                                            pendingDeleteAsset = a
+                                        } label: {
+                                            Label(AppStrings.t("Delete Permanently", tr: "Kalıcı Sil"), systemImage: "trash")
+                                        }
                                     }
                                 }
                             }
@@ -837,22 +860,47 @@ public struct ContentView: View {
 
                                     if !c.referenceAssetIDs.isEmpty {
                                         Text("·").foregroundStyle(theme.textMuted)
+                                        Picker("", selection: $refPreset) {
+                                            Text(AppStrings.t("Portraits (5)", tr: "Portreler (5)")).tag("portraits")
+                                            Text(AppStrings.t("Waist-up (6)", tr: "Bel Üstü (6)")).tag("medium")
+                                            Text(AppStrings.t("Full Set (11)", tr: "Tam Set (11)")).tag("full")
+                                        }
+                                        .labelsHidden()
+                                        .frame(width: 118)
                                         Button {
-                                            Task {
-                                                guard let base = URL(string: vm.serverURL) else { return }
-                                                var req = URLRequest(url: base.appendingPathComponent("characters/\(c.id)/generate-references"))
-                                                req.httpMethod = "POST"
-                                                req.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
-                                                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                                                req.httpBody = try? JSONSerialization.data(withJSONObject: [:])
-                                                _ = try? await URLSession.shared.data(for: req)
-                                                await vm.refreshAll()
-                                            }
+                                            Task { await startReferenceAngleGeneration(for: c) }
                                         } label: {
                                             Label(AppStrings.t("Generate Ref Views", tr: "Referans Açıları Üret"), systemImage: "person.2")
                                         }
                                         .buttonStyle(.borderless)
+                                        .disabled(!activeRefJobIDs.isEmpty)
                                     }
+                                }
+
+                                if !activeRefJobIDs.isEmpty && activeRefCharID == c.id {
+                                    HStack(spacing: Spacing.sm) {
+                                        ProgressView().controlSize(.small)
+                                        Text(refStatusText ?? AppStrings.t("Generating reference angles…", tr: "Referans açıları üretiliyor…"))
+                                            .font(AppTypography.secondary)
+                                            .foregroundStyle(theme.textPrimary)
+                                        Spacer()
+                                        Button(AppStrings.t("Cancel Batch", tr: "Üretimi İptal Et"), role: .destructive) {
+                                            Task { await cancelActiveReferenceJobs() }
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+                                    }
+                                    .padding(10)
+                                    .background(theme.accent.opacity(0.10))
+                                    .overlay(RoundedRectangle(cornerRadius: Radii.control).stroke(theme.accent.opacity(0.35), lineWidth: 1))
+                                    .cornerRadius(Radii.control)
+                                    .task(id: activeRefJobIDs.count) {
+                                        await pollActiveReferenceJobs()
+                                    }
+                                } else if let msg = refStatusText, activeRefCharID == c.id {
+                                    Text(msg)
+                                        .font(AppTypography.metadata)
+                                        .foregroundStyle(theme.textSecondary)
                                 }
 
                                 let charCandidates = vm.assets.filter { a in
@@ -911,6 +959,35 @@ public struct ContentView: View {
                                     }
                                 }
                             }
+                            InspectorSection(AppStrings.t("Character Voice", tr: "Karakter Sesi")) {
+                                Text(AppStrings.t(
+                                    "Assign a persistent voice profile so this character always sounds the same in campaigns and narration.",
+                                    tr: "Bu karakterin kampanya ve seslendirmelerde hep aynı sesle konuşması için kalıcı bir ses profili atayın."
+                                ))
+                                .font(AppTypography.metadata)
+                                .foregroundStyle(theme.textSecondary)
+
+                                HStack {
+                                    Picker(AppStrings.t("Voice Profile", tr: "Ses Profili"), selection: $assignedVoiceID) {
+                                        Text(AppStrings.t("No voice assigned", tr: "Ses atanmadı")).tag("")
+                                        ForEach(availableVoices) { vp in
+                                            Text("\(vp.name) (\(vp.language.uppercased()) · \(vp.modelID))").tag(vp.id)
+                                        }
+                                    }
+                                    .labelsHidden()
+                                    Button(AppStrings.t("Save Voice", tr: "Sesi Kaydet")) {
+                                        Task { await saveCharacterVoice(characterID: c.id) }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(theme.accent)
+                                    .disabled(!vm.isConnected)
+                                }
+                                if let vmsg = voiceStatusText {
+                                    Text(vmsg)
+                                        .font(AppTypography.metadata)
+                                        .foregroundStyle(theme.success)
+                                }
+                            }
                             InspectorSection(AppStrings.t("Version History", tr: "Sürüm Geçmişi")) {
                                 let vs = vm.characterVersions[c.id] ?? []
                                 if vs.isEmpty {
@@ -928,6 +1005,7 @@ public struct ContentView: View {
                             editCharAppearance = c.appearance
                             editCharStyle = c.style
                             await vm.loadCharacterVersions(c.id)
+                            await loadCharacterVoiceData(characterID: c.id)
                         }
                     } else {
                         EmptyStateCard(
@@ -1108,6 +1186,148 @@ public struct ContentView: View {
     private func isAudioAsset(_ asset: AssetRecord) -> Bool {
         let lower = asset.relativePath.lowercased()
         return lower.hasSuffix(".wav") || lower.hasSuffix(".mp3")
+    }
+
+    private func viewsForPreset(_ preset: String) -> [String] {
+        let portraits = [
+            "left profile close-up portrait, soft natural light, clean neutral background",
+            "right profile close-up portrait, soft natural light, clean neutral background",
+            "back view close-up portrait showing hair and head silhouette, clean neutral background",
+            "three-quarter left close-up portrait, soft studio lighting, neutral background",
+            "three-quarter right close-up portrait, soft studio lighting, neutral background",
+        ]
+        let medium = [
+            "waist-up medium shot facing front, casual neutral outfit, soft daylight, clean background",
+            "waist-up medium shot left profile, casual neutral outfit, soft daylight, clean background",
+            "waist-up medium shot right profile, casual neutral outfit, soft daylight, clean background",
+            "waist-up medium shot from behind, casual neutral outfit, soft daylight, clean background",
+            "waist-up medium shot three-quarter left, casual neutral outfit, soft daylight, clean background",
+            "waist-up medium shot three-quarter right, casual neutral outfit, soft daylight, clean background",
+        ]
+        switch preset {
+        case "portraits": return portraits
+        case "medium": return medium
+        default: return portraits + medium
+        }
+    }
+
+    private func startReferenceAngleGeneration(for c: CharacterRecord) async {
+        guard let base = URL(string: vm.serverURL) else { return }
+        let selectedViews = viewsForPreset(refPreset)
+        activeRefCharID = c.id
+        refStatusText = AppStrings.t("Queueing \(selectedViews.count) reference angles…", tr: "\(selectedViews.count) referans açısı sıraya alınıyor…")
+        var req = URLRequest(url: base.appendingPathComponent("characters/\(c.id)/generate-references"))
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["views": selectedViews])
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                refStatusText = friendlyAPIError(String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)")
+                return
+            }
+            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let jobs = obj["jobs"] as? [[String: Any]] {
+                let ids = jobs.compactMap { $0["id"] as? String }
+                activeRefJobIDs = ids
+                refStatusText = AppStrings.t("Generating: 0/\(ids.count) completed…", tr: "Üretiliyor: 0/\(ids.count) tamamlandı…")
+            }
+            await vm.refreshAll()
+        } catch {
+            refStatusText = error.localizedDescription
+        }
+    }
+
+    private func pollActiveReferenceJobs() async {
+        guard let base = URL(string: vm.serverURL) else { return }
+        while !Task.isCancelled && !activeRefJobIDs.isEmpty {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            var done = 0
+            var failed = 0
+            var cancelled = 0
+            for jid in activeRefJobIDs {
+                var req = URLRequest(url: base.appendingPathComponent("jobs/\(jid)"))
+                req.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+                if let (data, _) = try? await URLSession.shared.data(for: req),
+                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let st = obj["status"] as? String {
+                    if st == "succeeded" { done += 1 }
+                    else if st == "failed" { failed += 1 }
+                    else if st == "cancelled" { cancelled += 1 }
+                }
+            }
+            let total = activeRefJobIDs.count
+            let finished = done + failed + cancelled
+            if finished >= total {
+                activeRefJobIDs = []
+                refStatusText = AppStrings.t(
+                    "Finished: \(done)/\(total) generated" + (cancelled > 0 ? ", \(cancelled) cancelled" : "") + (failed > 0 ? ", \(failed) failed" : ""),
+                    tr: "Tamamlandı: \(done)/\(total) üretildi" + (cancelled > 0 ? ", \(cancelled) iptal" : "") + (failed > 0 ? ", \(failed) hata" : "")
+                )
+                await vm.refreshAll()
+                return
+            } else {
+                refStatusText = AppStrings.t("Generating: \(done)/\(total) completed…", tr: "Üretiliyor: \(done)/\(total) tamamlandı…")
+            }
+        }
+    }
+
+    private func cancelActiveReferenceJobs() async {
+        guard let base = URL(string: vm.serverURL) else { return }
+        let ids = activeRefJobIDs
+        for jid in ids {
+            var req = URLRequest(url: base.appendingPathComponent("jobs/\(jid)/cancel"))
+            req.httpMethod = "POST"
+            req.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = "{}".data(using: .utf8)
+            _ = try? await URLSession.shared.data(for: req)
+        }
+        refStatusText = AppStrings.t("Cancellation requested for \(ids.count) jobs…", tr: "\(ids.count) iş için iptal istendi…")
+        await vm.refreshAll()
+    }
+
+    private func loadCharacterVoiceData(characterID: String) async {
+        guard let base = URL(string: vm.serverURL) else { return }
+        voiceStatusText = nil
+        do {
+            var vReq = URLRequest(url: base.appendingPathComponent("voices"))
+            vReq.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+            let (vData, _) = try await URLSession.shared.data(for: vReq)
+            availableVoices = (try? JSONDecoder().decode([VoiceProfileDTO].self, from: vData)) ?? []
+
+            var bReq = URLRequest(url: base.appendingPathComponent("characters/\(characterID)/voice"))
+            bReq.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+            if let (bData, _) = try? await URLSession.shared.data(for: bReq),
+               let obj = try? JSONSerialization.jsonObject(with: bData) as? [String: Any] {
+                assignedVoiceID = (obj["voice_profile_id"] as? String) ?? ""
+            } else {
+                assignedVoiceID = ""
+            }
+        } catch {
+            availableVoices = []
+        }
+    }
+
+    private func saveCharacterVoice(characterID: String) async {
+        guard let base = URL(string: vm.serverURL) else { return }
+        var req = URLRequest(url: base.appendingPathComponent("characters/\(characterID)/voice"))
+        req.httpMethod = "PUT"
+        req.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any?] = ["voice_profile_id": assignedVoiceID.isEmpty ? nil : assignedVoiceID]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body.mapValues { $0 as Any? ?? NSNull() })
+        do {
+            let (_, resp) = try await URLSession.shared.data(for: req)
+            if let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) {
+                voiceStatusText = assignedVoiceID.isEmpty
+                    ? AppStrings.t("Voice unassigned.", tr: "Ses ataması kaldırıldı.")
+                    : AppStrings.t("Character voice saved.", tr: "Karakter sesi kaydedildi.")
+            }
+        } catch {
+            voiceStatusText = error.localizedDescription
+        }
     }
 
     private func isVideoAsset(_ asset: AssetRecord) -> Bool {

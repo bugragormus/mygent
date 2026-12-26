@@ -318,6 +318,33 @@ public struct QualityLabView: View {
                 ScrollView {
                     if let asset = vm.assets.first(where: { $0.id == vm.selectedAssetID }) ?? vm.assets.first {
                         VStack(alignment: .leading, spacing: Spacing.lg) {
+                            // Large crisp image preview
+                            ZStack {
+                                RoundedRectangle(cornerRadius: Radii.preview)
+                                    .fill(theme.surface)
+                                if let fullImg = vm.previewImage, vm.selectedAssetID == asset.id {
+                                    Image(nsImage: fullImg)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .cornerRadius(Radii.preview)
+                                        .padding(Spacing.sm)
+                                } else if let thumb = vm.thumbnails[asset.id] {
+                                    Image(nsImage: thumb)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .cornerRadius(Radii.preview)
+                                        .padding(Spacing.sm)
+                                } else {
+                                    ProgressView()
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 320, maxHeight: 460)
+                            .overlay(RoundedRectangle(cornerRadius: Radii.preview).stroke(theme.border, lineWidth: 1))
+                            .task(id: asset.id) {
+                                vm.selectedAssetID = asset.id
+                                await vm.loadPreview(for: asset.id)
+                            }
+
                             InspectorSection(AppStrings.t("Measured Technical Properties", tr: "Ölçülen Teknik Özellikler")) {
                                 Text("Resolution: \(asset.width)×\(asset.height) · Bytes: \(asset.byteSize) · Seed: \(asset.seed)").font(AppTypography.mono)
                                 Text("Model: \(asset.modelID) · Rev: \(asset.modelRevision.prefix(12))").font(AppTypography.mono).foregroundStyle(theme.textSecondary)
