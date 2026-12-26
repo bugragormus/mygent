@@ -308,8 +308,20 @@ public struct AudioStudioView: View {
                 await loadAudioPreview(assetID: first.id)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = Self.friendlyErrorMessage(error.localizedDescription)
         }
+    }
+
+    private static func friendlyErrorMessage(_ raw: String) -> String {
+        if let start = raw.firstIndex(of: "{"),
+           let data = raw[start...].data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let detail = obj["detail"] as? [String: Any],
+           let msg = detail["message"] as? String,
+           !msg.isEmpty {
+            return msg
+        }
+        return raw
     }
 
     private func generateSpeech() async {
@@ -346,7 +358,7 @@ public struct AudioStudioView: View {
             statusMessage = String(format: "Generated %.2fs (RTF %.3f)", created.durationS, created.rtf)
             await loadAudioPreview(assetID: created.id)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = Self.friendlyErrorMessage(error.localizedDescription)
         }
     }
 

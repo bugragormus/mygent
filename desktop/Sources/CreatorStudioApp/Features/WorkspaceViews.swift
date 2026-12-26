@@ -315,7 +315,14 @@ public struct SettingsWorkspaceView: View {
                         SecureField(AppStrings.t("Session Token (stored in Keychain)", tr: "Oturum Tokenı (Keychain'de saklanır)"), text: $vm.sessionToken)
                         TextField(AppStrings.t("Repository Path", tr: "Proje Klasörü"), text: $repoRoot)
                         HStack {
-                            StatusBadge(backend.isRunning ? AppStrings.t("BACKEND RUNNING", tr: "BACKEND ÇALIŞIYOR") : AppStrings.t("BACKEND STOPPED", tr: "BACKEND DURDU"), tone: backend.isRunning ? .success : .neutral)
+                            StatusBadge(
+                                backend.isRunning
+                                    ? AppStrings.t("BACKEND RUNNING", tr: "BACKEND ÇALIŞIYOR")
+                                    : (vm.isConnected
+                                        ? AppStrings.t("EXTERNAL RUNNING", tr: "HARİCİ ÇALIŞIYOR")
+                                        : AppStrings.t("BACKEND STOPPED", tr: "BACKEND DURDU")),
+                                tone: (backend.isRunning || vm.isConnected) ? .success : .neutral
+                            )
                             Spacer()
                             if backend.isRunning {
                                 Button(AppStrings.t("Stop Backend", tr: "Backend'i Durdur")) { backend.stop() }

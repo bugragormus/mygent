@@ -34,6 +34,11 @@ def run_kokoro(args: argparse.Namespace) -> dict:
         chunks.append(np.array(res.audio, dtype=np.float32).flatten())
         sr = int(getattr(res, "sample_rate", 24000))
     audio = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
+    if audio.size > 0:
+        audio = audio - float(np.mean(audio))
+        peak = float(np.max(np.abs(audio)))
+        if peak > 1e-6:
+            audio = (audio / peak) * 0.92
     t_inf = time.perf_counter() - t1
 
     out = Path(args.output)
@@ -71,6 +76,10 @@ def run_chatterbox(args: argparse.Namespace) -> dict:
     model.ve.load_weights(list(ve_san.items()), strict=False)
     model.t3.load_weights(list(t3_san.items()), strict=False)
     model.s3gen.load_weights(list(s3_san.items()), strict=False)
+    # Prevent mlx-audio HiFiGAN hard-clipping at ±0.99 (unclipped peaks reach ~±7.0);
+    # we remove DC offset and peak-normalize cleanly before writing WAV.
+    if hasattr(model, "s3gen") and hasattr(model.s3gen, "mel2wav") and hasattr(model.s3gen.mel2wav, "audio_limit"):
+        model.s3gen.mel2wav.audio_limit = 1e6
     model.eval()
 
     flat_conds = mx.load(str(snap / "conds.safetensors"))
@@ -110,6 +119,11 @@ def run_chatterbox(args: argparse.Namespace) -> dict:
         chunks.append(np.array(res.audio, dtype=np.float32).flatten())
         sr = int(getattr(res, "sample_rate", 24000))
     audio = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
+    if audio.size > 0:
+        audio = audio - float(np.mean(audio))
+        peak = float(np.max(np.abs(audio)))
+        if peak > 1e-6:
+            audio = (audio / peak) * 0.92
     t_inf = time.perf_counter() - t1
 
     out = Path(args.output)
