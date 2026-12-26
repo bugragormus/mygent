@@ -803,9 +803,15 @@ def register_phase9_routes(
                         if rp.exists():
                             ref_paths.append(rp)
             from studio.adapters.mlx_agents import MlxVlmReviewer
-            from studio.domain.models import ShotSpec
-            reviewer = MlxVlmReviewer(acquire_slot=scheduler.acquire_heavy_slot)
-            shot = ShotSpec(title=f"Scene {target['scene_index']+1}", composition="campaign scene", lighting="studio", prompt=target["prompt"])
+            from studio.agents.roles import ShotSpec
+            reviewer = MlxVlmReviewer(assets_dir=cfg.assets_dir, acquire_slot=scheduler.acquire_heavy_slot)
+            shot = ShotSpec(
+                index=int(target["scene_index"]) + 1,
+                title=f"Scene {target['scene_index'] + 1}",
+                composition="campaign scene",
+                lighting="studio",
+                prompt=target["prompt"],
+            )
             try:
                 rev = reviewer.evaluate(
                     c["brief"],
@@ -849,8 +855,6 @@ def register_phase9_routes(
         try:
             audio_asset = svc.synthesize_tts(
                 text=script,
-                output_dir=cfg.assets_dir / "audio",
-                assets_root=cfg.assets_dir,
                 model_id=model_id,
                 language=lang,
                 voice_profile_id=body.voice_profile_id or c.get("voice_profile_id"),

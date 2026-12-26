@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 
 /// Phase 9 — Campaign Orchestrator: guided persistent brief-to-delivery pipeline
@@ -20,6 +21,8 @@ public struct CampaignsStudioView: View {
     @State private var statusMsg: String?
     @State private var errMsg: String?
     @State private var pendingDelete: CampaignRecord?
+    @State private var cachedPlayer: AVPlayer?
+    @State private var cachedRenderID: String?
 
     public init(vm: StudioViewModel) {
         self.vm = vm
@@ -117,11 +120,11 @@ public struct CampaignsStudioView: View {
                             InspectorSection(AppStrings.t("Pipeline Steps", tr: "Üretim Aşamaları")) {
                                 HStack(spacing: Spacing.sm) {
                                     Button(AppStrings.t("1. Plan Storyboard", tr: "1. Storyboard Planla")) {
-                                        Task { await runStep("POST", path: "campaigns/\(c.id)/plan", label: "Storyboard planned") }
+                                        Task { await runStep("POST", path: "campaigns/\(c.id)/plan", body: [:], label: "Storyboard planned") }
                                     }
                                     .buttonStyle(.bordered).disabled(isWorking)
                                     Button(AppStrings.t("2. Generate Scenes", tr: "2. Sahneleri Üret")) {
-                                        Task { await runStep("POST", path: "campaigns/\(c.id)/generate-scenes", label: "Scene jobs queued") }
+                                        Task { await runStep("POST", path: "campaigns/\(c.id)/generate-scenes", body: [:], label: "Scene jobs queued") }
                                     }
                                     .buttonStyle(.bordered).disabled(isWorking)
                                     Button(AppStrings.t("3. Narrate", tr: "3. Seslendir")) {
@@ -139,7 +142,7 @@ public struct CampaignsStudioView: View {
                                 }
                                 HStack(spacing: Spacing.sm) {
                                     Button(AppStrings.t("Auto-Advance", tr: "Sonraki Aşama")) {
-                                        Task { await runStep("POST", path: "campaigns/\(c.id)/advance", label: "Advanced campaign stage") }
+                                        Task { await runStep("POST", path: "campaigns/\(c.id)/advance", body: [:], label: "Advanced campaign stage") }
                                     }
                                     .buttonStyle(.bordered).disabled(isWorking)
                                     Button(AppStrings.t("Cancel", tr: "Durdur"), role: .destructive) {
@@ -169,13 +172,40 @@ public struct CampaignsStudioView: View {
                                 }
                             }
 
+                            if let rid = c.videoRenderID {
+                                InspectorSection(AppStrings.t("Video Preview", tr: "Video Önizleme")) {
+                                    Group {
+                                        if let player = cachedPlayer, cachedRenderID == rid {
+                                            VideoPlayer(player: player)
+                                        } else {
+                                            ProgressView(AppStrings.t("Loading authenticated video…", tr: "Video yükleniyor…"))
+                                                .frame(maxWidth: .infinity)
+                                        }
+                                    }
+                                    .frame(height: 280)
+                                    .background(Color.black)
+                                    .cornerRadius(Radii.preview)
+                                    .task(id: rid) { await loadCampaignVideo(renderID: rid) }
+                                }
+                            }
+
                             InspectorSection(AppStrings.t("Campaign Items (\(c.items.count))", tr: "Kampanya Öğeleri (\(c.items.count))")) {
                                 if c.items.isEmpty {
                                     Text(AppStrings.t("No generated items yet.", tr: "Henüz üretilmiş öğe yok."))
                                         .font(AppTypography.secondary).foregroundStyle(theme.textMuted)
                                 } else {
                                     ForEach(c.items) { item in
-                                        HStack(spacing: Spacing.xs) {
+                                        HStack(spacing: Spacing.sm) {
+                                            if let aid = item.assetID {
+                                                Group {
+                                                    if let img = vm.thumbnails[aid] {
+                                                        Image(nsImage: img).resizable().scaledToFill()
+                                                    } else {
+                                                        theme.elevated.task(id: aid) { await vm.loadThumbnail(for: aid) }
+                                                    }
+                                                }
+                                                .frame(width: 44, height: 44).clipped().cornerRadius(6)
+                                            }
                                             Text("#\(item.sceneIndex + 1) · \(item.kind)").font(AppTypography.mono)
                                             if let aid = item.assetID {
                                                 Text(String(aid.prefix(8))).font(AppTypography.mono).foregroundStyle(theme.textMuted)
@@ -212,6 +242,12 @@ public struct CampaignsStudioView: View {
         }
         .background(theme.canvas)
         .task { await reload() }
+        .task(id: selected?.status == "running") {
+            while !Task.isCancelled && selected?.status == "running" {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                await reload()
+            }
+        }
         .confirmationDialog(
             AppStrings.t("Delete campaign?", tr: "Kampanya silinsin mi?"),
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })
@@ -226,9 +262,14 @@ public struct CampaignsStudioView: View {
         }
     }
 
-    private func request(_ method: String, path: String, body: [String: Any]? = nil) async throws -> Data {
+    private func request(_ method: String, path: String, query: [String: String] = [:], body: [String: Any]? = nil) async throws -> Data {
         guard let base = URL(string: vm.serverURL) else { throw URLError(.badURL) }
-        var req = URLRequest(url: base.appendingPathComponent(path))
+        var url = base.appendingPathComponent(path)
+        if !query.isEmpty, var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            comps.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+            if let built = comps.url { url = built }
+        }
+        var req = URLRequest(url: url)
         req.httpMethod = method
         req.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
         if let body {
@@ -241,6 +282,16 @@ public struct CampaignsStudioView: View {
             throw NSError(domain: "Campaigns", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: friendlyAPIError(text)])
         }
         return data
+    }
+
+    private func loadCampaignVideo(renderID: String) async {
+        do {
+            let data = try await request("GET", path: "video/renders/\(renderID)/export", query: ["mode": "internal"])
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("mygent_camp_\(renderID).mp4")
+            try data.write(to: tmp, options: .atomic)
+            cachedPlayer = AVPlayer(url: tmp)
+            cachedRenderID = renderID
+        } catch { errMsg = error.localizedDescription }
     }
 
     private func reload() async {
@@ -302,7 +353,7 @@ public struct CampaignsStudioView: View {
         isWorking = true; errMsg = nil
         defer { isWorking = false }
         do {
-            let data = try await request("GET", path: "campaigns/\(id)/export?mode=\(mode)")
+            let data = try await request("GET", path: "campaigns/\(id)/export", query: ["mode": mode])
             let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!
                 .appendingPathComponent("campaign_\(id.prefix(8))_\(mode).zip")
             try data.write(to: url)

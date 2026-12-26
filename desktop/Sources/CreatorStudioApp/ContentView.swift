@@ -774,6 +774,48 @@ public struct ContentView: View {
                                         Label(AppStrings.t("Choose from Assets", tr: "Görsellerden Seç"), systemImage: "photo.on.rectangle")
                                     }
                                     .buttonStyle(.borderless)
+
+                                    Text("·").foregroundStyle(theme.textMuted)
+
+                                    Button {
+                                        Task {
+                                            guard let base = URL(string: vm.serverURL) else { return }
+                                            var req = URLRequest(url: base.appendingPathComponent("characters/generate-candidates"))
+                                            req.httpMethod = "POST"
+                                            req.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+                                            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                                            let p = "\(c.appearance). \(c.style)".trimmingCharacters(in: .whitespacesAndNewlines)
+                                            req.httpBody = try? JSONSerialization.data(withJSONObject: [
+                                                "prompt": p.isEmpty ? c.name : p,
+                                                "count": 2,
+                                                "character_id": c.id,
+                                            ])
+                                            _ = try? await URLSession.shared.data(for: req)
+                                            await vm.refreshAll()
+                                        }
+                                    } label: {
+                                        Label(AppStrings.t("Generate Candidates", tr: "Aday Üret"), systemImage: "sparkles")
+                                    }
+                                    .buttonStyle(.borderless)
+
+                                    if !c.referenceAssetIDs.isEmpty {
+                                        Text("·").foregroundStyle(theme.textMuted)
+                                        Button {
+                                            Task {
+                                                guard let base = URL(string: vm.serverURL) else { return }
+                                                var req = URLRequest(url: base.appendingPathComponent("characters/\(c.id)/generate-references"))
+                                                req.httpMethod = "POST"
+                                                req.setValue("Bearer \(vm.sessionToken)", forHTTPHeaderField: "Authorization")
+                                                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                                                req.httpBody = try? JSONSerialization.data(withJSONObject: [:])
+                                                _ = try? await URLSession.shared.data(for: req)
+                                                await vm.refreshAll()
+                                            }
+                                        } label: {
+                                            Label(AppStrings.t("Generate Ref Views", tr: "Referans Açıları Üret"), systemImage: "person.2")
+                                        }
+                                        .buttonStyle(.borderless)
+                                    }
                                 }
                                 .font(AppTypography.secondary)
 

@@ -111,6 +111,16 @@ class VideoStore:
         out["metadata"] = json.loads(out.pop("metadata_json") or "{}")
         return out
 
+    def get_render(self, render_id: str) -> dict[str, Any] | None:
+        r = self.conn.execute("SELECT * FROM video_renders WHERE id = ?", (render_id,)).fetchone()
+        if not r:
+            return None
+        d = dict(r)
+        d["commercial_allowed"] = bool(d["commercial_allowed"])
+        d["approved"] = bool(d["approved"])
+        d["metadata"] = json.loads(d.pop("metadata_json") or "{}")
+        return d
+
     def list_renders(self, video_project_id: str | None = None) -> list[dict[str, Any]]:
         if video_project_id:
             rows = self.conn.execute(

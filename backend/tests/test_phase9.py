@@ -179,3 +179,133 @@ def test_phase9_public_campaign_execution_snapshot_and_strict_gates(tmp_path: Pa
 
         # Unapproved campaign export MUST be rejected
         assert client.get(f"/campaigns/{camp['id']}/export?mode=internal", headers=AUTH).status_code == 400
+
+
+def test_phase9_positive_end_to_end_campaign_zip_export(tmp_path: Path, monkeypatch) -> None:
+    """Positive E2E test through public APIs; mocks ONLY inference boundaries (no DB injection)."""
+    import io
+    import json
+    import shutil
+    import zipfile
+    from studio.adapters.mlx_agents import MlxLmPlanner, MlxVlmReviewer
+    from studio.audio.service import AudioExecutionService
+    from studio.domain.models import Review, ReviewVerdict
+
+    # Mock ONLY inference boundaries
+    def fake_generate_text(self, prompt: str, **kwargs) -> str:
+        return json.dumps({
+            "scenes": [{"scene_index": 0, "visual_prompt": "Minimalist ceramic lamp on oak desk", "caption": "Sade tasarım"}],
+            "ad_copy": "Evinize sıcak bir dokunuş.",
+            "narration_script": "Evinize sıcak bir dokunuş katın.",
+        })
+
+    def fake_vlm_evaluate(self, brief, shot, asset, **kwargs) -> Review:
+        assert kwargs.get("reference_image_paths"), "Expected immutable reference image paths to be passed to VLM QA"
+        return Review(
+            asset_id=asset.id,
+            verdict=ReviewVerdict.PASS,
+            issues=[],
+            evidence=["Product geometry matches locked reference"],
+            suggested_changes=[],
+            reviewer_model="mock-vlm",
+        )
+
+    def fake_synthesize_tts(self, text: str, **kwargs):
+        # Write a real existing WAV through AudioStore so /assemble-video & /export verify real bytes
+        src_wav = REPO_ROOT / "outputs/audio-verification/kokoro_smoke_en.wav"
+        dest_dir = self.scheduler.settings.assets_dir / "audio"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest_wav = dest_dir / "e2e_narration.wav"
+        shutil.copy2(src_wav, dest_wav)
+        rec = self.repo.audio.create_audio_asset({
+            "id": "e2e-audio-1",
+            "script_text": text,
+            "language": kwargs.get("language", "tr"),
+            "model_id": kwargs.get("model_id", "chatterbox-mtl-v3"),
+            "model_revision": "test",
+            "relative_path": "audio/e2e_narration.wav",
+            "sha256": "0" * 64,
+            "duration_s": 2.0,
+            "sample_rate": 24000,
+            "channels": 1,
+            "format": "wav",
+            "byte_size": dest_wav.stat().st_size,
+            "inference_s": 0.1,
+            "rtf": 0.05,
+            "commercial_status": "allowed",
+            "approved": False,
+        })
+        return rec
+
+    monkeypatch.setattr(MlxLmPlanner, "generate_text", fake_generate_text)
+    monkeypatch.setattr(MlxVlmReviewer, "evaluate", fake_vlm_evaluate)
+    monkeypatch.setattr(AudioExecutionService, "synthesize_tts", fake_synthesize_tts)
+
+    with _client(tmp_path) as client:
+        # 1. Import product reference & lock (imported asset is commercial_status=restricted)
+        img = REPO_ROOT / "outputs/phase68/campaign_b_en_product/product_1.png"
+        imp_id = client.post("/assets/import", json={"file_path": str(img)}, headers=AUTH).json()["asset"]["id"]
+        prod = client.post("/products", json={"name": "Oak Desk Lamp"}, headers=AUTH).json()
+        client.post(f"/products/{prod['id']}/references", json={"asset_id": imp_id}, headers=AUTH)
+        client.put(f"/products/{prod['id']}/lock", json={"locked": True}, headers=AUTH)
+
+        # 2. Create campaign (captures immutable snapshot)
+        camp = client.post(
+            "/campaigns",
+            json={"name": "TR Lamp Launch", "brief": "Oak desk lamp campaign", "language": "tr", "scene_count": 1, "product_id": prod["id"]},
+            headers=AUTH,
+        ).json()
+
+        # 3. Plan storyboard via public API (empty JSON body works!)
+        planned = client.post(f"/campaigns/{camp['id']}/plan", json={}, headers=AUTH)
+        assert planned.status_code == 200, planned.text
+        assert planned.json()["storyboard"][0]["visual_prompt"] == "Minimalist ceramic lamp on oak desk"
+
+        # 4. Generate scenes via public API -> real Scheduler worker thread attaches asset_id
+        gen = client.post(f"/campaigns/{camp['id']}/generate-scenes", json={}, headers=AUTH)
+        assert gen.status_code == 202, gen.text
+        item = None
+        for _ in range(40):
+            c_now = client.get(f"/campaigns/{camp['id']}", headers=AUTH).json()
+            if c_now["items"] and c_now["items"][0].get("asset_id"):
+                item = c_now["items"][0]
+                break
+            time.sleep(0.1)
+        assert item is not None
+
+        # 5. Real reference-based VLM QA path (exercises MlxVlmReviewer(assets_dir=...) & ShotSpec(index=...))
+        qa = client.post(f"/campaigns/{camp['id']}/qa", json={"item_id": item["id"], "run_vlm": True}, headers=AUTH)
+        assert qa.status_code == 200, qa.text
+        assert qa.json()["qa_status"] == "passed"
+
+        # 6. Narrate via public API (exercises AudioExecutionService.synthesize_tts args)
+        narr = client.post(f"/campaigns/{camp['id']}/narrate", json={}, headers=AUTH)
+        assert narr.status_code == 201, narr.text
+        assert narr.json()["audio_asset_id"] == "e2e-audio-1"
+
+        # 7. Assemble REAL MP4 via LGPL FFmpeg 7.1.1 VideoToolbox + mov_text subtitles
+        vid = client.post(f"/campaigns/{camp['id']}/assemble-video", json={"scene_duration_s": 2.0, "quality": "720p"}, headers=AUTH)
+        assert vid.status_code == 201, vid.text
+        assert vid.json()["video_render_id"] is not None
+
+        # 8. Approve complete campaign (exercises VideoStore.get_render() & disk existence checks!)
+        app_res = client.post(f"/campaigns/{camp['id']}/approve", json={"approved": True}, headers=AUTH)
+        assert app_res.status_code == 200, app_res.text
+        assert app_res.json()["approval_state"]["approved"] is True
+
+        # 9. Internal ZIP export succeeds with manifest.json, image, audio, video & copy
+        exp_int = client.get(f"/campaigns/{camp['id']}/export?mode=internal", headers=AUTH)
+        assert exp_int.status_code == 200, exp_int.text
+        with zipfile.ZipFile(io.BytesIO(exp_int.content)) as zf:
+            names = zf.namelist()
+            assert "manifest.json" in names
+            assert any(n.startswith("images/") for n in names)
+            assert any(n.startswith("audio/") for n in names)
+            assert any(n.startswith("video/") and n.endswith(".mp4") for n in names)
+            assert "copy/ad_copy.txt" in names
+            assert "copy/narration_script.txt" in names
+
+        # 10. Commercial ZIP export MUST be blocked (HTTP 403) because locked product ref was restricted!
+        exp_com = client.get(f"/campaigns/{camp['id']}/export?mode=commercial", headers=AUTH)
+        assert exp_com.status_code == 403
+
